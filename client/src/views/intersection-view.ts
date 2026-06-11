@@ -23,7 +23,7 @@ export class IntersectionView {
     }
 
     for (const direction of DIRECTIONS) {
-      const lanes = new LaneRowView(lanePlacementsForDirection(direction));
+      const lanes = new LaneRowView(direction, lanePlacementsForDirection(direction));
       this.laneRows.set(direction, lanes);
       this.container.addChild(lanes.container);
     }
@@ -55,6 +55,7 @@ export class IntersectionView {
         straightPermitted ? "permitted" : "denied",
         "denied",
       ]);
+      lanes?.updateCars(approach.lanes);
     }
   }
 }

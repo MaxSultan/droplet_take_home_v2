@@ -3,7 +3,7 @@ import type { Phase } from "./phase.js";
 
 export class IntersectionController {
   private phaseIndex = 0;
-  private phaseElapsedMs = 0;
+  private elapsedMs = 0;
 
   constructor(
     readonly intersection: Intersection,
@@ -20,16 +20,24 @@ export class IntersectionController {
     return phase;
   }
 
-  tick(deltaMs: number): IntersectionSnapshot {
-    this.phaseElapsedMs += deltaMs;
+  get phaseElapsedMs(): number {
+    return this.elapsedMs;
+  }
 
-    if (this.phaseElapsedMs >= this.currentPhase.durationMs) {
-      this.phaseElapsedMs = 0;
+  get phaseRemainingMs(): number {
+    return this.currentPhase.durationMs - this.elapsedMs;
+  }
+
+  tick(deltaMs: number): IntersectionSnapshot {
+    this.elapsedMs += deltaMs;
+
+    if (this.elapsedMs >= this.currentPhase.durationMs) {
+      this.elapsedMs = 0;
       this.phaseIndex = (this.phaseIndex + 1) % this.phases.length;
       this.applyPhase(this.currentPhase);
     }
 
-    return this.intersection.snapshot(this.currentPhase.label, this.phaseElapsedMs);
+    return this.intersection.snapshot(this.currentPhase.label, this.elapsedMs);
   }
 
   private applyPhase(phase: Phase): void {

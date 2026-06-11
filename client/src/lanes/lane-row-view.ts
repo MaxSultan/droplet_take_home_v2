@@ -1,14 +1,24 @@
 import { Container } from "pixi.js";
-import type { LaneType } from "@traffic/shared";
+import type { DirectionType, LaneSnapshot, LaneType } from "@traffic/shared";
 import { LaneArrow } from "./lane-arrow.js";
+import { LaneCarsView } from "./lane-cars-view.js";
+import type { LanePlacement } from "./lane-layout.js";
 
 const LANE_TYPES: readonly LaneType[] = ["left", "straight", "straight", "right"];
 
 export class LaneRowView {
   readonly container = new Container();
   private readonly arrows: LaneArrow[];
+  private readonly carsView = new LaneCarsView();
+  private readonly placements: readonly LanePlacement[];
 
-  constructor(placements: ReadonlyArray<{ x: number; y: number; rotation: number }>) {
+  constructor(
+    private readonly direction: DirectionType,
+    placements: readonly LanePlacement[],
+  ) {
+    this.placements = placements;
+    this.container.addChild(this.carsView.graphics);
+
     this.arrows = placements.map((placement, index) => {
       const laneType = LANE_TYPES[index];
       if (!laneType) {
@@ -29,5 +39,9 @@ export class LaneRowView {
         arrow.setPermission(permission);
       }
     }
+  }
+
+  updateCars(lanes: readonly LaneSnapshot[]): void {
+    this.carsView.render(this.direction, lanes, this.placements);
   }
 }

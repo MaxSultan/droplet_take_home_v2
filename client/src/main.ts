@@ -1,6 +1,6 @@
 import { Application } from "pixi.js";
 import { io } from "socket.io-client";
-import type { IntersectionSnapshot } from "@traffic/shared";
+import type { CarCrossingEvent, CarEnqueuedEvent, IntersectionSnapshot } from "@traffic/shared";
 import { CANVAS_SIZE, GRASS_COLOR } from "./constants.js";
 import { IntersectionView } from "./views/intersection-view.js";
 
@@ -31,6 +31,28 @@ socket.on("connect", () => {
 
 socket.on("disconnect", () => {
   status.textContent = "Disconnected";
+});
+
+socket.on("car:enqueued", (event: CarEnqueuedEvent) => {
+  console.log("car:enqueued", {
+    carId: event.carId,
+    direction: event.direction,
+    laneType: event.laneType,
+    laneIndex: event.laneIndex,
+    length: event.length,
+    crossingMs: event.crossingMs,
+  });
+});
+
+socket.on("car:crossing", (event: CarCrossingEvent) => {
+  console.log("car:crossing", {
+    carId: event.carId,
+    direction: event.direction,
+    laneType: event.laneType,
+    laneIndex: event.laneIndex,
+    length: event.length,
+    crossingMs: event.crossingMs,
+  });
 });
 
 socket.on("intersection:state", (snapshot: IntersectionSnapshot) => {

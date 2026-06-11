@@ -1,10 +1,18 @@
 import { Approach } from "./approach.js";
-import type { DirectionType, LeftTurnLight, MainLight } from "./types.js";
+import type { CarSnapshot } from "./car.js";
+import type { DirectionType, LaneType, LeftTurnLight, MainLight } from "./types.js";
+
+export type LaneSnapshot = {
+  type: LaneType;
+  queue: CarSnapshot[];
+  crossings: CarSnapshot[];
+};
 
 export type ApproachSnapshot = {
   direction: DirectionType;
   mainLight: MainLight;
   leftTurnLight: LeftTurnLight;
+  lanes: LaneSnapshot[];
 };
 
 export type IntersectionSnapshot = {
@@ -33,6 +41,11 @@ export class Intersection {
         direction: approach.direction,
         mainLight: approach.mainLight.state,
         leftTurnLight: approach.leftTurnLight.state,
+        lanes: approach.lanes.map((lane) => ({
+          type: lane.type,
+          queue: lane.queue.map((car) => car.toSnapshot()),
+          crossings: lane.crossings.map((car) => car.toSnapshot()),
+        })),
       })),
     };
   }
