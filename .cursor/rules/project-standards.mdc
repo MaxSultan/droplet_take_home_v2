@@ -1,0 +1,29 @@
+---
+description: Core project standards for the traffic intersection simulator
+alwaysApply: true
+---
+
+# Project Standards
+
+## Pre-commit
+
+Before each commit, run lint and format checks and ensure there are no errors:
+
+```bash
+npm run lint && npm run format && npm run test
+```
+
+## Conversation Log
+
+Update `LLM_LOG.md` with a summary of each conversation turn.
+
+## Code Style
+
+- DO NOT add obvious inline comments
+- Simplicity, readability, and maintainability are the first priority unless directed otherwise
+- Make the minimum changes possible to achieve the requested feature
+
+## Architecture
+
+- Use SOLID principles when designing classes
+- Split domain logic (`shared`), simulation (`server`), and rendering (`client`)

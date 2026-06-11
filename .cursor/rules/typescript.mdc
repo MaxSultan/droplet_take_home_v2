@@ -1,0 +1,13 @@
+---
+description: TypeScript conventions for this project
+globs: **/*.ts
+alwaysApply: false
+---
+
+# TypeScript
+
+- NEVER use `any`
+- Avoid God objects — keep classes focused on a single responsibility
+- Keep types as small as possible while still modeling the domain correctly
+- Prefer union types and `readonly` over broad interfaces
+- Use `type` imports for type-only imports: `import type { Foo } from "./foo.js"`
