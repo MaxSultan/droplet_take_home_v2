@@ -1,12 +1,10 @@
 import type { DirectionType, LaneType } from "@traffic/shared";
 import {
-  ARROW_UPSTREAM_OF_SIGNAL,
   CANVAS_SIZE,
   LANE_WIDTH,
   MEDIAN_WIDTH,
   ROAD_CENTER,
   ROAD_HALF_WIDTH,
-  SIGNAL_APPROACH_OFFSET,
   SIGNAL_LINE_OFFSET,
   STOP_LINE_OFFSET,
 } from "../constants.js";
@@ -57,16 +55,16 @@ function laneCenters(halfCenter: number, offsets: readonly number[]): readonly n
 
 const LANE_TYPES: readonly LaneType[] = ["left", "straight", "straight", "right"];
 
-function incomingLaneCentersLeftToRight(direction: DirectionType): readonly number[] {
+function incomingLaneCenters(direction: DirectionType): readonly number[] {
   switch (direction) {
     case "North":
       return [...laneCenters(westHalfCenterX(), LANE_OFFSETS_DRIVER_RIGHT_TO_LEFT)].reverse();
     case "South":
-      return laneCenters(eastHalfCenterX(), LANE_OFFSETS_DRIVER_LEFT_TO_RIGHT);
+      return [...laneCenters(eastHalfCenterX(), LANE_OFFSETS_DRIVER_LEFT_TO_RIGHT)].reverse();
     case "East":
-      return [...laneCenters(northHalfCenterY(), LANE_OFFSETS_DRIVER_RIGHT_TO_LEFT)].reverse();
+      return laneCenters(northHalfCenterY(), LANE_OFFSETS_DRIVER_LEFT_TO_RIGHT);
     case "West":
-      return laneCenters(southHalfCenterY(), LANE_OFFSETS_DRIVER_LEFT_TO_RIGHT);
+      return [...laneCenters(southHalfCenterY(), LANE_OFFSETS_DRIVER_LEFT_TO_RIGHT)].reverse();
   }
 }
 
@@ -115,7 +113,7 @@ export type SignalPlacements = {
 };
 
 export function signalPlacementsForDirection(direction: DirectionType): SignalPlacements {
-  const lanes = incomingLaneCentersLeftToRight(direction);
+  const lanes = incomingLaneCenters(direction);
   const leftLane = lanes[0];
   const straightLane1 = lanes[1];
   const straightLane2 = lanes[2];
@@ -153,25 +151,12 @@ export function signalPlacementsForDirection(direction: DirectionType): SignalPl
   }
 }
 
-function arrowApproachCoord(direction: DirectionType): number {
-  switch (direction) {
-    case "North":
-      return INTERSECTION_START - SIGNAL_APPROACH_OFFSET - ARROW_UPSTREAM_OF_SIGNAL;
-    case "South":
-      return INTERSECTION_END + SIGNAL_APPROACH_OFFSET + ARROW_UPSTREAM_OF_SIGNAL;
-    case "East":
-      return INTERSECTION_END + SIGNAL_APPROACH_OFFSET + ARROW_UPSTREAM_OF_SIGNAL;
-    case "West":
-      return INTERSECTION_START - SIGNAL_APPROACH_OFFSET - ARROW_UPSTREAM_OF_SIGNAL;
-  }
-}
-
 function buildLanePlacements(
   direction: DirectionType,
   axis: "x" | "y",
   approachCoord: number,
 ): readonly LanePlacement[] {
-  const centers = incomingLaneCentersLeftToRight(direction);
+  const centers = incomingLaneCenters(direction);
   return LANE_TYPES.map((laneType, index) => {
     const center = centers[index];
     if (center === undefined) {
@@ -185,15 +170,143 @@ function buildLanePlacements(
   });
 }
 
+export function incomingLaneCenter(direction: DirectionType, laneIndex: number): number {
+  const center = incomingLaneCenters(direction)[laneIndex];
+  if (center === undefined) {
+    throw new Error(`Missing lane center for ${direction} index ${laneIndex}`);
+  }
+  return center;
+}
+
+export function outgoingTurnLaneIndex(outgoing: DirectionType, laneType: "left" | "right"): number {
+  switch (outgoing) {
+    case "North":
+    case "South":
+      return laneType === "left" ? 2 : 0;
+    case "West":
+      return laneType === "left" ? 0 : 2;
+    case "East":
+      return laneType === "left" ? 2 : 0;
+  }
+}
+
+export function outgoingTurnLaneCenter(
+  outgoing: DirectionType,
+  laneType: "left" | "right",
+): number {
+  const index = outgoingTurnLaneIndex(outgoing, laneType);
+  const center = outgoingLaneCenters(outgoing)[index];
+  if (center === undefined) {
+    throw new Error(`Missing outgoing turn lane for ${outgoing} ${laneType}`);
+  }
+  return center;
+}
+
+/** Inner southbound departure lane on the west half (x≈276), clear of south approach traffic. */
+export function westHalfSouthboundTurnLaneCenter(): number {
+  const center = laneCenters(westHalfCenterX(), [LANE_WIDTH * 1, 0, -LANE_WIDTH * 1] as const)[0];
+  if (center === undefined) {
+    throw new Error("Missing west-half southbound turn lane");
+  }
+  return center;
+}
+
+/** @deprecated Use outgoingTurnLaneIndex(outgoing, laneType) */
+export function outgoingLaneIndex(laneType: "left" | "right"): number {
+  return laneType === "left" ? 0 : 2;
+}
+
+export function outgoingLaneCenters(outgoingTravel: DirectionType): readonly number[] {
+  const outgoingOffsets = [LANE_WIDTH * 1, 0, -LANE_WIDTH * 1] as const;
+  switch (outgoingTravel) {
+    case "South":
+      return laneCenters(eastHalfCenterX(), outgoingOffsets);
+    case "North":
+      return laneCenters(eastHalfCenterX(), outgoingOffsets);
+    case "West":
+      return laneCenters(northHalfCenterY(), outgoingOffsets);
+    case "East":
+      return laneCenters(southHalfCenterY(), outgoingOffsets);
+  }
+}
+
+export function stopLineCoord(direction: DirectionType): number {
+  switch (direction) {
+    case "North":
+      return INTERSECTION_START - STOP_LINE_OFFSET;
+    case "South":
+      return INTERSECTION_END + STOP_LINE_OFFSET;
+    case "East":
+      return INTERSECTION_END + STOP_LINE_OFFSET;
+    case "West":
+      return INTERSECTION_START - STOP_LINE_OFFSET;
+  }
+}
+
+export function upstreamSign(direction: DirectionType): number {
+  switch (direction) {
+    case "North":
+    case "West":
+      return -1;
+    case "South":
+    case "East":
+      return 1;
+  }
+}
+
+export function travelAngle(direction: DirectionType): number {
+  switch (direction) {
+    case "North":
+      return Math.PI / 2;
+    case "South":
+      return -Math.PI / 2;
+    case "East":
+      return Math.PI;
+    case "West":
+      return 0;
+  }
+}
+
+export function outgoingTravelAngle(outgoing: DirectionType): number {
+  switch (outgoing) {
+    case "North":
+      return -Math.PI / 2;
+    case "South":
+      return Math.PI / 2;
+    case "East":
+      return 0;
+    case "West":
+      return Math.PI;
+  }
+}
+
+export const TURN_OUTGOING: Record<DirectionType, { left: DirectionType; right: DirectionType }> = {
+  North: { left: "East", right: "West" },
+  South: { left: "West", right: "East" },
+  East: { left: "South", right: "North" },
+  West: { left: "North", right: "South" },
+};
+
+export function outgoingTurnLaneCenterForApproach(
+  approach: DirectionType,
+  laneType: "left" | "right",
+): number {
+  const outgoing = TURN_OUTGOING[approach][laneType];
+  if (outgoing === "South" && (approach === "East" || approach === "West")) {
+    return westHalfSouthboundTurnLaneCenter();
+  }
+  return outgoingTurnLaneCenter(outgoing, laneType);
+}
+
 export function lanePlacementsForDirection(direction: DirectionType): readonly LanePlacement[] {
-  const approachCoord = arrowApproachCoord(direction);
+  const stopCoord = stopLineCoord(direction);
   switch (direction) {
     case "North":
     case "South":
-      return buildLanePlacements(direction, "x", approachCoord);
+      return buildLanePlacements(direction, "x", stopCoord + upstreamSign(direction) * 20);
     case "East":
     case "West":
-      return buildLanePlacements(direction, "y", approachCoord);
+      return buildLanePlacements(direction, "y", stopCoord + upstreamSign(direction) * 20);
   }
 }
 
@@ -372,13 +485,24 @@ export function outgoingLaneStripes(): readonly LaneStripe[] {
     });
   }
 
-  const northboundOutgoing = laneCenters(westHalfCenterX(), outgoingOffsets);
+  const northboundOutgoing = laneCenters(eastHalfCenterX(), outgoingOffsets);
   for (const x of northboundOutgoing) {
     stripes.push({ axis: "y", position: x, start: 0, end: INTERSECTION_START, dashed: true });
   }
 
-  const westboundOutgoing = laneCenters(southHalfCenterY(), outgoingOffsets);
+  const westboundOutgoing = laneCenters(northHalfCenterY(), outgoingOffsets);
   for (const y of westboundOutgoing) {
+    stripes.push({
+      axis: "x",
+      position: y,
+      start: 0,
+      end: INTERSECTION_START,
+      dashed: true,
+    });
+  }
+
+  const eastboundOutgoing = laneCenters(southHalfCenterY(), outgoingOffsets);
+  for (const y of eastboundOutgoing) {
     stripes.push({
       axis: "x",
       position: y,
@@ -386,11 +510,6 @@ export function outgoingLaneStripes(): readonly LaneStripe[] {
       end: CANVAS_SIZE,
       dashed: true,
     });
-  }
-
-  const eastboundOutgoing = laneCenters(northHalfCenterY(), outgoingOffsets);
-  for (const y of eastboundOutgoing) {
-    stripes.push({ axis: "x", position: y, start: 0, end: INTERSECTION_START, dashed: true });
   }
 
   return stripes;

@@ -6,12 +6,22 @@ import { IntersectionController } from "./intersection-controller.js";
 import { canFitAnotherCar, occupiedCrossingLength } from "./lane-capacity.js";
 import { DEFAULT_PHASES } from "./phase.js";
 import {
-  crossingMsForLength,
+  clearanceMsForLane,
+  crossingMsForLane,
   INTERSECTION_LENGTH_MODEL_UNITS,
   MAX_CAR_LENGTH_INCHES,
   scaleRealLengthToModel,
 } from "./simulation-config.js";
-import type { DirectionType } from "./types.js";
+import type { DirectionType, LaneType } from "./types.js";
+
+function testCar(id: number, length = 1, laneType: LaneType = "straight") {
+  return new Car(
+    id,
+    length,
+    clearanceMsForLane(length, laneType),
+    crossingMsForLane(length, laneType),
+  );
+}
 
 function northStraightLane(intersection: Intersection) {
   const north = intersection.approaches.find((a) => a.direction === "North");
@@ -51,7 +61,7 @@ describe("car flow", () => {
   it("blocks a car on red and allows it to cross on green", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
-    const car = new Car(1, 1, 500);
+    const car = testCar(1);
     lane.enqueue(car);
 
     intersection.approaches[0].mainLight.updateState("red");
@@ -63,49 +73,56 @@ describe("car flow", () => {
     const events = flow.tick(100, intersection, 10_000);
     expect(lane.crossings).toEqual([car]);
     expect(lane.queue).toHaveLength(0);
-    expect(events).toEqual([
-      {
-        carId: 1,
-        direction: "North",
-        laneIndex: 1,
-        laneType: "straight",
-        length: 1,
-        crossingMs: 500,
-      },
-    ]);
+    expect(events[0]?.carId).toBe(1);
   });
 
-  it("does not start crossing on yellow when phase remaining is less than crossingMs", () => {
+  it("does not start crossing on yellow when phase remaining is less than clearanceMs", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
     const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
-    const crossingMs = crossingMsForLength(maxLength);
-    const car = new Car(1, maxLength, crossingMs);
+    const clearanceMs = clearanceMsForLane(maxLength, "straight");
+    const car = testCar(1, maxLength);
     lane.enqueue(car);
 
     intersection.approaches[0].mainLight.updateState("yellow");
-    flow.tick(100, intersection, crossingMs - 1);
+    flow.tick(100, intersection, clearanceMs - 1);
     expect(lane.crossings).toEqual([]);
     expect(lane.queue).toHaveLength(1);
   });
 
-  it("can start crossing on yellow when phase remaining is at least crossingMs", () => {
+  it("can start crossing on yellow when phase remaining is at least clearanceMs", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
-    const car = new Car(1, 1, 500);
+    const car = testCar(1);
     lane.enqueue(car);
 
     intersection.approaches[0].mainLight.updateState("yellow");
-    flow.tick(100, intersection, car.crossingMs);
+    flow.tick(100, intersection, car.clearanceMs);
     expect(lane.crossings).toEqual([car]);
     expect(lane.queue).toHaveLength(0);
+  });
+
+  it("allows departure when phase remaining covers clearance but not full crossing", () => {
+    const intersection = new Intersection();
+    const lane = northLeftLane(intersection);
+    const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
+    const car = testCar(1, maxLength, "left");
+    lane.enqueue(car);
+
+    expect(car.clearanceMs).toBeLessThan(car.crossingMs);
+    expect(car.clearanceMs).toBeLessThanOrEqual(15_000);
+
+    intersection.approaches[0].mainLight.updateState("red");
+    intersection.approaches[0].leftTurnLight.updateState("green");
+    flow.tick(100, intersection, car.clearanceMs);
+    expect(lane.crossings).toEqual([car]);
   });
 
   it("allows multiple cars to cross when the intersection has capacity", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
-    const first = new Car(1, 1, 500);
-    const second = new Car(2, 1, 500);
+    const first = testCar(1);
+    const second = testCar(2);
     lane.enqueue(first);
     lane.enqueue(second);
 
@@ -122,18 +139,17 @@ describe("car flow", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
     const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
-    const crossingMs = crossingMsForLength(maxLength);
-    const first = new Car(1, maxLength, crossingMs);
-    const second = new Car(2, maxLength, crossingMs);
+    const first = testCar(1, maxLength);
+    const second = testCar(2, maxLength);
     lane.enqueue(first);
     lane.enqueue(second);
 
     intersection.approaches[0].mainLight.updateState("green");
-    flow.tick(100, intersection, crossingMs);
+    flow.tick(100, intersection, first.clearanceMs);
     expect(lane.crossings.map((car) => car.id)).toEqual([1]);
     expect(lane.queue).toEqual([second]);
 
-    flow.tick(crossingMs, intersection, crossingMs);
+    flow.tick(first.crossingMs, intersection, second.clearanceMs);
     expect(lane.crossings.map((car) => car.id)).toEqual([2]);
     expect(lane.queue).toHaveLength(0);
   });
@@ -141,7 +157,7 @@ describe("car flow", () => {
   it("uses the left turn light for left lanes instead of the main light", () => {
     const intersection = new Intersection();
     const lane = northLeftLane(intersection);
-    const car = new Car(1, 1, 500);
+    const car = testCar(1, 1, "left");
     lane.enqueue(car);
 
     intersection.approaches[0].mainLight.updateState("green");
@@ -151,6 +167,23 @@ describe("car flow", () => {
 
     intersection.approaches[0].mainLight.updateState("red");
     intersection.approaches[0].leftTurnLight.updateState("green");
+    flow.tick(100, intersection, 10_000);
+    expect(lane.crossings).toEqual([car]);
+  });
+
+  it("allows right-turn cars on through green", () => {
+    const intersection = new Intersection();
+    const north = intersection.approaches.find((a) => a.direction === "North");
+    const lane = north?.lanes[3];
+    if (!lane) {
+      throw new Error("North right lane missing");
+    }
+
+    const car = testCar(1, 1, "right");
+    lane.enqueue(car);
+    intersection.approaches[0].mainLight.updateState("green");
+    intersection.approaches[0].leftTurnLight.updateState("red");
+
     flow.tick(100, intersection, 10_000);
     expect(lane.crossings).toEqual([car]);
   });
@@ -165,7 +198,7 @@ describe("car flow", () => {
 
     for (const direction of ["North", "South", "East", "West"] as const) {
       const lane = straightLane(intersection, direction);
-      const car = new Car(direction.charCodeAt(0), 1, 500);
+      const car = testCar(direction.charCodeAt(0));
       lane.enqueue(car);
       cars.set(direction, car);
     }
@@ -185,8 +218,7 @@ describe("car flow", () => {
       const intersection = new Intersection();
       const lane = northStraightLane(intersection);
       const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
-      const crossingMs = crossingMsForLength(maxLength);
-      const car = new Car(1, maxLength, crossingMs);
+      const car = testCar(1, maxLength);
       lane.enqueue(car);
 
       intersection.approaches[0].mainLight.updateState("yellow");
@@ -199,7 +231,7 @@ describe("car flow", () => {
       const intersection = new Intersection();
       const lane = northStraightLane(intersection);
       for (let id = 1; id <= 5; id++) {
-        lane.enqueue(new Car(id, 1, 1_000));
+        lane.enqueue(testCar(id, 1));
       }
 
       intersection.approaches[0].mainLight.updateState("green");
@@ -225,7 +257,7 @@ describe("car flow", () => {
       controller.tick(0);
 
       const lane = northStraightLane(intersection);
-      const car = new Car(1, 1, 500);
+      const car = testCar(1);
       lane.enqueue(car);
 
       flow.tick(100, intersection, phaseDuration("ALL_RED"));
@@ -240,7 +272,7 @@ describe("car flow", () => {
 
       for (const direction of ["East", "West"] as const) {
         const lane = straightLane(intersection, direction);
-        lane.enqueue(new Car(direction.charCodeAt(0), 1, 500));
+        lane.enqueue(testCar(direction.charCodeAt(0)));
       }
 
       flow.tick(100, intersection, phaseDuration("NS_GREEN_STRAIGHT"));

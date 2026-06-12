@@ -36,4 +36,16 @@ describe("lane permission", () => {
       expect(canStartCrossing("straight", lights)).toBe(true);
     });
   });
+
+  describe("right lane", () => {
+    it("allows crossing when the main through light is green", () => {
+      const lights: ApproachLights = { main: "green", left: "red" };
+      expect(canStartCrossing("right", lights)).toBe(true);
+    });
+
+    it("denies crossing when the main through light is red", () => {
+      const lights: ApproachLights = { main: "red", left: "green" };
+      expect(canStartCrossing("right", lights)).toBe(false);
+    });
+  });
 });

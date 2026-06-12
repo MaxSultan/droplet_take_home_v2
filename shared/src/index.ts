@@ -20,10 +20,14 @@ export { CarSpawner } from "./car-spawner.js";
 export { canStartCrossing } from "./lane-permission.js";
 export {
   canFitAnotherCar,
+  canFitAnotherCarLength,
   maxCarsInIntersection,
   occupiedCrossingLength,
+  occupiedCrossingLengthFromSizes,
 } from "./lane-capacity.js";
 export {
+  clearanceMsForLane,
+  crossingMsForLane,
   crossingMsForLength,
   DEFAULT_SPAWN_CONFIG,
   INTERSECTION_LENGTH_MODEL_UNITS,

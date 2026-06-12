@@ -61,7 +61,9 @@ export class RoadView {
     road
       .rect(ROAD_CENTER, INTERSECTION_END, ROAD_HALF_WIDTH, CANVAS_SIZE - INTERSECTION_END)
       .fill(outgoingTint);
-    road.rect(0, ROAD_CENTER, INTERSECTION_START, ROAD_HALF_WIDTH).fill(outgoingTint);
+    road
+      .rect(0, ROAD_CENTER - ROAD_HALF_WIDTH, INTERSECTION_START, ROAD_HALF_WIDTH)
+      .fill(outgoingTint);
     road
       .rect(INTERSECTION_END, ROAD_CENTER, CANVAS_SIZE - INTERSECTION_END, ROAD_HALF_WIDTH)
       .fill(outgoingTint);

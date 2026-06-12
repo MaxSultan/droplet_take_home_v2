@@ -14,9 +14,19 @@ export const SIGNAL_APPROACH_OFFSET = STOP_LINE_OFFSET + SIGNAL_LINE_OFFSET;
 export const ARROW_UPSTREAM_OF_SIGNAL = 52;
 export const ARROW_APPROACH_OFFSET = SIGNAL_APPROACH_OFFSET + ARROW_UPSTREAM_OF_SIGNAL;
 
-export const ARROW_PERMITTED = 0x2ecc71;
-export const ARROW_DEFAULT = 0xffffff;
-export const ARROW_FLASHING = 0xf39c12;
+export const CAR_LENGTH_SCALE = 8;
+export const CAR_GAP = 3;
+export const MIN_QUEUE_GAP = 2;
+export const CAR_COLOR = 0x3498db;
+export const CAR_WAITING_COLOR = 0xe67e22;
+export const CAR_ENTERING_MS = 450;
+export const CAR_EXITING_MS = 575;
+export const CAR_EXIT_MARGIN = 48;
+export const TURN_MERGE_OFFSET = 52;
+export const LEFT_TURN_APPROACH_DEPTH = 52;
+export const LEFT_TURN_CORNER_PULL = 40;
+export const LEFT_TURN_CROSS_BLEND = 0.68;
+export const LEFT_TURN_LANE_ALIGN = 6;
 
 export const LIGHT_HOUSING = 0x1e272e;
 export const BULB_RADIUS = 7;

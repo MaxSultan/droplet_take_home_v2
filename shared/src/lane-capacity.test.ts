@@ -6,6 +6,8 @@ import {
   occupiedCrossingLength,
 } from "./lane-capacity.js";
 import {
+  clearanceMsForLane,
+  crossingMsForLane,
   INTERSECTION_LENGTH_MODEL_UNITS,
   MIN_FOLLOW_SPACING_MODEL_UNITS,
   scaleRealLengthToModel,
@@ -16,13 +18,22 @@ import {
 const minLength = scaleRealLengthToModel(MIN_CAR_LENGTH_INCHES);
 const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
 
+function testCar(id: number, length: number) {
+  return new Car(
+    id,
+    length,
+    clearanceMsForLane(length, "straight"),
+    crossingMsForLane(length, "straight"),
+  );
+}
+
 describe("lane capacity", () => {
   it("reports zero occupied length for an empty crossing", () => {
     expect(occupiedCrossingLength([])).toBe(0);
   });
 
   it("includes follow spacing between crossing cars", () => {
-    const cars = [new Car(1, 1, 500), new Car(2, 1, 500)];
+    const cars = [testCar(1, 1), testCar(2, 1)];
     expect(occupiedCrossingLength(cars)).toBe(2 + MIN_FOLLOW_SPACING_MODEL_UNITS);
   });
 
@@ -32,13 +43,13 @@ describe("lane capacity", () => {
 
   it("allows only one max-length car in the intersection", () => {
     expect(maxCarsInIntersection(maxLength)).toBe(1);
-    expect(canFitAnotherCar([], new Car(1, maxLength, 500))).toBe(true);
-    expect(canFitAnotherCar([new Car(1, maxLength, 500)], new Car(2, maxLength, 500))).toBe(false);
+    expect(canFitAnotherCar([], testCar(1, maxLength))).toBe(true);
+    expect(canFitAnotherCar([testCar(1, maxLength)], testCar(2, maxLength))).toBe(false);
   });
 
   it("allows a second min-length car when there is room and follow spacing", () => {
-    const first = new Car(1, minLength, 500);
-    const second = new Car(2, minLength, 500);
+    const first = testCar(1, minLength);
+    const second = testCar(2, minLength);
 
     expect(canFitAnotherCar([first], second)).toBe(
       minLength + MIN_FOLLOW_SPACING_MODEL_UNITS + minLength <= INTERSECTION_LENGTH_MODEL_UNITS,

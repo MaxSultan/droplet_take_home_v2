@@ -3,6 +3,8 @@ import { Car } from "./car.js";
 import { CarSpawner } from "./car-spawner.js";
 import { Intersection } from "./intersection.js";
 import {
+  clearanceMsForLane,
+  crossingMsForLane,
   MAX_CAR_LENGTH_INCHES,
   MIN_CAR_LENGTH_INCHES,
   scaleRealLengthToModel,
@@ -57,7 +59,9 @@ describe("CarSpawner", () => {
   it("only enqueues cars and never dequeues or assigns crossings", () => {
     const intersection = new Intersection();
     const lane = intersection.approaches[0].lanes[1];
-    lane.enqueue(new Car(99, 1, 500));
+    lane.enqueue(
+      new Car(99, 1, clearanceMsForLane(1, "straight"), crossingMsForLane(1, "straight")),
+    );
 
     const random = vi
       .fn()

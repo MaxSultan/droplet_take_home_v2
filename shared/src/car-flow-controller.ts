@@ -62,7 +62,7 @@ export class CarFlowController {
         return events;
       }
 
-      if (phaseRemainingMs < next.crossingMs) {
+      if (phaseRemainingMs < next.clearanceMs) {
         return events;
       }
 

@@ -22,6 +22,7 @@ Update `LLM_LOG.md` with a summary of each conversation turn.
 - DO NOT add obvious inline comments
 - Simplicity, readability, and maintainability are the first priority unless directed otherwise
 - Make the minimum changes possible to achieve the requested feature
+- Use semantic variable names — avoid single-letter or cryptic abbreviations (`t`, `u`, `tt`, `p0` in non-math contexts). Prefer names like `curveProgress`, `inverseProgress`, `enteringProgress`, `blendAmount`
 
 ## Architecture
 

@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { Car } from "./car.js";
 import { Lane } from "./lane.js";
+import { clearanceMsForLane, crossingMsForLane } from "./simulation-config.js";
+
+function testCar(id: number, length = 1) {
+  return new Car(
+    id,
+    length,
+    clearanceMsForLane(length, "straight"),
+    crossingMsForLane(length, "straight"),
+  );
+}
 
 describe("Lane", () => {
   it("preserves FIFO enqueue order", () => {
     const lane = new Lane("straight");
-    const first = new Car(1, 1, 500);
-    const second = new Car(2, 1, 500);
-    const third = new Car(3, 1, 500);
+    const first = testCar(1);
+    const second = testCar(2);
+    const third = testCar(3);
 
     lane.enqueue(first);
     lane.enqueue(second);

@@ -26,7 +26,7 @@ export const DEFAULT_PHASES: readonly Phase[] = [
     North: { main: "yellow", left: "red" },
     South: { main: "yellow", left: "red" },
   }),
-  new Phase("ALL_RED", 3_000, allRed),
+  new Phase("ALL_RED", 500, allRed),
   new Phase("NS_GREEN_LEFT", 15_000, {
     ...allRed,
     North: { main: "red", left: "green" },
@@ -37,7 +37,7 @@ export const DEFAULT_PHASES: readonly Phase[] = [
     North: { main: "red", left: "yellow" },
     South: { main: "red", left: "yellow" },
   }),
-  new Phase("ALL_RED", 3_000, allRed),
+  new Phase("ALL_RED", 500, allRed),
   new Phase("EW_GREEN_STRAIGHT", 15_000, {
     ...allRed,
     East: { main: "green", left: "red" },
@@ -48,7 +48,7 @@ export const DEFAULT_PHASES: readonly Phase[] = [
     East: { main: "yellow", left: "red" },
     West: { main: "yellow", left: "red" },
   }),
-  new Phase("ALL_RED", 3_000, allRed),
+  new Phase("ALL_RED", 500, allRed),
   new Phase("EW_GREEN_LEFT", 15_000, {
     ...allRed,
     East: { main: "red", left: "green" },
@@ -59,5 +59,5 @@ export const DEFAULT_PHASES: readonly Phase[] = [
     East: { main: "red", left: "yellow" },
     West: { main: "red", left: "yellow" },
   }),
-  new Phase("ALL_RED", 3_000, allRed),
+  new Phase("ALL_RED", 500, allRed),
 ];

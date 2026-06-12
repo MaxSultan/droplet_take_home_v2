@@ -85,16 +85,16 @@ See `INTERSECTION.md` for feature requirements. Core entities:
 | ------------------ | -------- | -------- | -------- | -------- | -------- |
 | NS_GREEN_STRAIGHT  | 15s      | green    | red      | red      | red      |
 | NS_YELLOW_STRAIGHT | 4s       | yellow   | red      | red      | red      |
-| ALL_RED            | 3s       | red      | red      | red      | red      |
+| ALL_RED            | 0.5s     | red      | red      | red      | red      |
 | NS_GREEN_LEFT      | 15s      | red      | green    | red      | red      |
 | NS_YELLOW_LEFT     | 4s       | red      | yellow   | red      | red      |
-| ALL_RED            | 3s       | red      | red      | red      | red      |
+| ALL_RED            | 0.5s     | red      | red      | red      | red      |
 | EW_GREEN_STRAIGHT  | 15s      | red      | red      | green    | red      |
 | EW_YELLOW_STRAIGHT | 4s       | red      | red      | yellow   | red      |
-| ALL_RED            | 3s       | red      | red      | red      | red      |
+| ALL_RED            | 0.5s     | red      | red      | red      | red      |
 | EW_GREEN_LEFT      | 15s      | red      | red      | red      | green    |
 | EW_YELLOW_LEFT     | 4s       | red      | red      | red      | yellow   |
-| ALL_RED            | 3s       | red      | red      | red      | red      |
+| ALL_RED            | 0.5s     | red      | red      | red      | red      |
 
 ## Data Flow
 

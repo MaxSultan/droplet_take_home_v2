@@ -2,7 +2,8 @@ import { Car } from "./car.js";
 import type { Intersection } from "./intersection.js";
 import type { CarEnqueuedEvent } from "./socket-events.js";
 import {
-  crossingMsForLength,
+  clearanceMsForLane,
+  crossingMsForLane,
   DEFAULT_SPAWN_CONFIG,
   MAX_CAR_LENGTH_INCHES,
   MIN_CAR_LENGTH_INCHES,
@@ -53,8 +54,9 @@ export class CarSpawner {
     const inchRange = MAX_CAR_LENGTH_INCHES - MIN_CAR_LENGTH_INCHES;
     const inches = MIN_CAR_LENGTH_INCHES + this.random() * inchRange;
     const length = scaleRealLengthToModel(inches);
-    const crossingMs = crossingMsForLength(length);
-    const car = new Car(this.nextCarId++, length, crossingMs);
+    const clearanceMs = clearanceMsForLane(length, lane.type);
+    const crossingMs = crossingMsForLane(length, lane.type);
+    const car = new Car(this.nextCarId++, length, clearanceMs, crossingMs);
     lane.enqueue(car);
 
     return {

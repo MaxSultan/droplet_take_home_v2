@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Car } from "./car.js";
 import { Intersection } from "./intersection.js";
+import { clearanceMsForLane, crossingMsForLane } from "./simulation-config.js";
 
 describe("Intersection snapshot", () => {
   it("includes lane queues and crossings in each approach", () => {
@@ -11,8 +12,18 @@ describe("Intersection snapshot", () => {
       throw new Error("North straight lane missing");
     }
 
-    const queued = new Car(1, 2, 4_000);
-    const crossing = new Car(2, 3, 6_000);
+    const queued = new Car(
+      1,
+      2,
+      clearanceMsForLane(2, "straight"),
+      crossingMsForLane(2, "straight"),
+    );
+    const crossing = new Car(
+      2,
+      3,
+      clearanceMsForLane(3, "straight"),
+      crossingMsForLane(3, "straight"),
+    );
     crossing.crossingElapsedMs = 500;
     lane.enqueue(queued);
     lane.crossings.push(crossing);
@@ -22,10 +33,22 @@ describe("Intersection snapshot", () => {
 
     expect(northSnapshot?.lanes).toHaveLength(4);
     expect(northSnapshot?.lanes[1]?.queue).toEqual([
-      { id: 1, length: 2, crossingMs: 4_000, crossingElapsedMs: 0 },
+      {
+        id: 1,
+        length: 2,
+        clearanceMs: clearanceMsForLane(2, "straight"),
+        crossingMs: crossingMsForLane(2, "straight"),
+        crossingElapsedMs: 0,
+      },
     ]);
     expect(northSnapshot?.lanes[1]?.crossings).toEqual([
-      { id: 2, length: 3, crossingMs: 6_000, crossingElapsedMs: 500 },
+      {
+        id: 2,
+        length: 3,
+        clearanceMs: clearanceMsForLane(3, "straight"),
+        crossingMs: crossingMsForLane(3, "straight"),
+        crossingElapsedMs: 500,
+      },
     ]);
   });
 });

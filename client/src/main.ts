@@ -23,6 +23,10 @@ mount.appendChild(app.canvas);
 const intersectionView = new IntersectionView();
 app.stage.addChild(intersectionView.container);
 
+app.ticker.add((ticker) => {
+  intersectionView.tick(ticker.deltaMS);
+});
+
 const socket = io();
 
 socket.on("connect", () => {
@@ -34,25 +38,11 @@ socket.on("disconnect", () => {
 });
 
 socket.on("car:enqueued", (event: CarEnqueuedEvent) => {
-  console.log("car:enqueued", {
-    carId: event.carId,
-    direction: event.direction,
-    laneType: event.laneType,
-    laneIndex: event.laneIndex,
-    length: event.length,
-    crossingMs: event.crossingMs,
-  });
+  intersectionView.carTraffic.onEnqueued(event);
 });
 
 socket.on("car:crossing", (event: CarCrossingEvent) => {
-  console.log("car:crossing", {
-    carId: event.carId,
-    direction: event.direction,
-    laneType: event.laneType,
-    laneIndex: event.laneIndex,
-    length: event.length,
-    crossingMs: event.crossingMs,
-  });
+  intersectionView.carTraffic.onCrossing(event);
 });
 
 socket.on("intersection:state", (snapshot: IntersectionSnapshot) => {
