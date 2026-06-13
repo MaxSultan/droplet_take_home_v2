@@ -123,32 +123,37 @@ import type { IntersectionSnapshot, MainLight, LeftTurnLight } from "@traffic/sh
 function setLightColor(graphics: Graphics, color: number): void {
   graphics.clear();
   const radius = graphics === lightsByDirection.values().next().value?.left ? 8 : 10;
-/*
- *        __-------__
- *      /  _     _  \
- *     /  / \   / \  \
+
 node_modules
 dist
 coverage
 .DS_Store
+
 ---
+
 description: Core project standards for the traffic intersection simulator
 alwaysApply: true
+
 ---
+
 ---
+
 description: TypeScript conventions for this project
-globs: **/*.ts
+globs: \*_/_.ts
 alwaysApply: false
+
 # LLM Conversation Log
+
 ## 2026-06-10 — Project bootstrap
+
 #!/usr/bin/env sh
 npx lint-staged
 npm run lint
 npm run format
-  "scripts": {
-    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "dev": "npm run build -w shared && concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "build": "npm run build -w shared && npm run build -w client",
+"scripts": {
+"dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+"dev": "npm run build -w shared && concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
+"build": "npm run build -w shared && npm run build -w client",
 Installing dependencies and verifying the setup.
 
 /Users/maxwellsultan/Downloads/droplet_take_home_v2/shared/src/intersection-controller.ts
@@ -1355,3 +1360,43 @@ client:200
 No action needed — the dev server is healthy (server and client both 200). Those Error lines were just the transient vite proxy ECONNREFUSED messages emitted while tsx hot-restarted the backend after my edits, not a real failure.
 
 The follow-distance fix is complete and verified (71/71 tests, lint/format/typecheck clean, browser-confirmed streaming). The dev server is still running if you want to keep going, or I can stop it — just say the word.
+
+can you clean up the right turn visuals? the path looks like a hard right turn instead of a gradual smooth turn
+
+Let me look at how turn curves are constructed, especially right turns.
+
+The problem is that turnCurve uses leftTurnControlPoints for both turn types — and those control points drive the car deep into the intersection (LEFT_TURN_APPROACH_DEPTH) before curving, which is right for a wide left turn but makes a right turn look like a late, hard snap. Right turns should be a tight, smooth quarter-arc. Let me check the constants, then add dedicated right-turn control points.
+
+Now I'll add a right-turn arc constant and dedicated right-turn control points. The approach: build a smooth quarter-arc through the natural corner (where the approach path and outbound road meet), with tangents aligned to entry/exit directions.
+
+export const LEFT_TURN_LANE_ALIGN = 6;
+export const RIGHT_TURN_ARC = 0.55;
+Now add the right-turn control points and branch turnCurve on lane type.
+
+LEFT_TURN_LANE_ALIGN,
+RIGHT_TURN_ARC,
+TURN_MERGE_OFFSET,
+function rightTurnControlPoints(
+approach: DirectionType,
+p0: PathPoint,
+const merge = mergePointOnOutgoingRoad(outgoing, outboundLane);
+const controls = leftTurnControlPoints(direction, incoming, entry, outgoing, p0);
+const controls =
+laneType === "left"
+
+Test Files 10 passed (10)
+Tests 71 passed (71)
+Start at 22:56:18
+Duration 397ms (transform 328ms, setup 0ms, collect 685ms, tests 30ms, environment 1ms, prepare 740ms)
+All 71 tests pass. Let me verify visually in the browser. First let me check whether the dev server is running.
+
+---
+
+exit_code: unknown
+elapsed_ms: 68298
+ended_at: 2026-06-13T04:23:01.492Z
+There are multiple dev servers. Let me find the active client URL.
+
+The app is at http://localhost:5173/. Let me verify the right-turn visuals in the browser.
+
+Sonnet 4.5 No Thinking

@@ -7,6 +7,7 @@ import {
   LEFT_TURN_CORNER_PULL,
   LEFT_TURN_CROSS_BLEND,
   LEFT_TURN_LANE_ALIGN,
+  RIGHT_TURN_ARC,
   TURN_MERGE_OFFSET,
 } from "../constants.js";
 import {
@@ -182,6 +183,22 @@ function leftTurnControlPoints(
   return { p1, p2: { x: p2x, y: p2y } };
 }
 
+function rightTurnControlPoints(
+  approach: DirectionType,
+  p0: PathPoint,
+  merge: PathPoint,
+): { p1: PathPoint; p2: PathPoint } {
+  const corner =
+    approach === "North" || approach === "South"
+      ? { x: p0.x, y: merge.y }
+      : { x: merge.x, y: p0.y };
+
+  return {
+    p1: { x: lerp(p0.x, corner.x, RIGHT_TURN_ARC), y: lerp(p0.y, corner.y, RIGHT_TURN_ARC) },
+    p2: { x: lerp(merge.x, corner.x, RIGHT_TURN_ARC), y: lerp(merge.y, corner.y, RIGHT_TURN_ARC) },
+  };
+}
+
 export function turnMergePoint(direction: DirectionType, laneType: "left" | "right"): PathPoint {
   const outgoing = turnOutgoingDirection(direction, laneType);
   const lane = outgoingTurnLaneCenterForApproach(direction, laneType);
@@ -215,7 +232,10 @@ export function turnCurve(
   const p0 = startPoint(direction, incoming, stop);
   const entry = outgoingLaneEntryPoint(outgoing, outboundLane);
   const merge = mergePointOnOutgoingRoad(outgoing, outboundLane);
-  const controls = leftTurnControlPoints(direction, incoming, entry, outgoing, p0);
+  const controls =
+    laneType === "left"
+      ? leftTurnControlPoints(direction, incoming, entry, outgoing, p0)
+      : rightTurnControlPoints(direction, p0, merge);
 
   return { p0, p1: controls.p1, p2: controls.p2, p3: merge };
 }

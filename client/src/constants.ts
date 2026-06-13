@@ -29,6 +29,7 @@ export const LEFT_TURN_APPROACH_DEPTH = 52;
 export const LEFT_TURN_CORNER_PULL = 40;
 export const LEFT_TURN_CROSS_BLEND = 0.68;
 export const LEFT_TURN_LANE_ALIGN = 6;
+export const RIGHT_TURN_ARC = 0.55;
 
 export const LIGHT_HOUSING = 0x1e272e;
 export const BULB_RADIUS = 7;
