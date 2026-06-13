@@ -4,12 +4,7 @@ import { Lane } from "./lane.js";
 import { clearanceMsForLane, crossingMsForLane } from "./simulation-config.js";
 
 function testCar(id: number, length = 1) {
-  return new Car(
-    id,
-    length,
-    clearanceMsForLane(length, "straight"),
-    crossingMsForLane(length, "straight"),
-  );
+  return new Car(id, length, clearanceMsForLane("straight"), crossingMsForLane("straight"));
 }
 
 describe("Lane", () => {

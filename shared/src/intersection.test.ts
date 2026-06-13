@@ -12,21 +12,11 @@ describe("Intersection snapshot", () => {
       throw new Error("North straight lane missing");
     }
 
-    const queued = new Car(
-      1,
-      2,
-      clearanceMsForLane(2, "straight"),
-      crossingMsForLane(2, "straight"),
-    );
-    const crossing = new Car(
-      2,
-      3,
-      clearanceMsForLane(3, "straight"),
-      crossingMsForLane(3, "straight"),
-    );
-    crossing.crossingElapsedMs = 500;
+    const queued = new Car(1, 2, clearanceMsForLane("straight"), crossingMsForLane("straight"));
+    const crossing = new Car(2, 3, clearanceMsForLane("straight"), crossingMsForLane("straight"));
+    lane.enqueue(crossing);
+    lane.beginCrossing(500);
     lane.enqueue(queued);
-    lane.crossings.push(crossing);
 
     const snapshot = intersection.snapshot("NS_GREEN_STRAIGHT", 1_000);
     const northSnapshot = snapshot.approaches.find((approach) => approach.direction === "North");
@@ -36,8 +26,7 @@ describe("Intersection snapshot", () => {
       {
         id: 1,
         length: 2,
-        clearanceMs: clearanceMsForLane(2, "straight"),
-        crossingMs: crossingMsForLane(2, "straight"),
+        crossingMs: crossingMsForLane("straight"),
         crossingElapsedMs: 0,
       },
     ]);
@@ -45,8 +34,7 @@ describe("Intersection snapshot", () => {
       {
         id: 2,
         length: 3,
-        clearanceMs: clearanceMsForLane(3, "straight"),
-        crossingMs: crossingMsForLane(3, "straight"),
+        crossingMs: crossingMsForLane("straight"),
         crossingElapsedMs: 500,
       },
     ]);

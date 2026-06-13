@@ -1,4 +1,5 @@
 import type { DirectionType } from "@traffic/shared";
+import { TURN_OUTGOING } from "@traffic/shared";
 import {
   CANVAS_SIZE,
   CAR_EXIT_MARGIN,
@@ -14,7 +15,6 @@ import {
   incomingLaneCenter,
   outgoingTurnLaneCenterForApproach,
   stopLineCoord,
-  TURN_OUTGOING,
 } from "../lanes/lane-layout.js";
 
 export type PathPoint = { x: number; y: number };

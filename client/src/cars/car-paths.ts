@@ -1,5 +1,10 @@
 import type { DirectionType, LaneType } from "@traffic/shared";
-import { CANVAS_SIZE, CAR_EXIT_MARGIN } from "../constants.js";
+import {
+  CANVAS_SIZE,
+  CAR_EXIT_MARGIN,
+  STRAIGHT_EXIT_EXTENSION,
+  TURN_ROTATION_BLEND_START,
+} from "../constants.js";
 import { displayLength } from "./car-geometry.js";
 import { computeQueueAlongPositions } from "./queue-layout.js";
 import {
@@ -34,6 +39,17 @@ function pixiRotation(travelRadians: number): number {
 
 function lerp(start: number, end: number, amount: number): number {
   return start + (end - start) * amount;
+}
+
+function lerpAngle(from: number, to: number, amount: number): number {
+  let diff = to - from;
+  while (diff > Math.PI) {
+    diff -= Math.PI * 2;
+  }
+  while (diff < -Math.PI) {
+    diff += Math.PI * 2;
+  }
+  return from + diff * amount;
 }
 
 function rotationFromDelta(dx: number, dy: number): number {
@@ -130,13 +146,17 @@ function turnCrossingPoint(
   const curve = turnCurve(direction, laneIndex, laneType);
   const position = sampleTurnCurve(curve, progress);
   const tangent = sampleTurnTangent(curve, progress);
-  const rotation =
-    progress >= 0.88 ? pixiRotation(travel) : rotationFromDelta(tangent.x, tangent.y);
+  const tangentRotation = rotationFromDelta(tangent.x, tangent.y);
+  const travelRotation = pixiRotation(travel);
+  const blend =
+    progress <= TURN_ROTATION_BLEND_START
+      ? 0
+      : (progress - TURN_ROTATION_BLEND_START) / (1 - TURN_ROTATION_BLEND_START);
 
   return {
     x: position.x,
     y: position.y,
-    rotation,
+    rotation: lerpAngle(tangentRotation, travelRotation, blend),
   };
 }
 
@@ -182,6 +202,20 @@ export function crossingPoint(
   return turnCrossingPoint(direction, laneIndex, laneType, progress);
 }
 
+function straightExitPoint(
+  direction: DirectionType,
+  laneIndex: number,
+  progress: number,
+): CarPoint {
+  const start = straightPosition(direction, laneIndex, 1);
+  const beyond = straightPosition(direction, laneIndex, 1 + STRAIGHT_EXIT_EXTENSION);
+  return {
+    x: lerp(start.x, beyond.x, progress),
+    y: lerp(start.y, beyond.y, progress),
+    rotation: rotationFromDelta(beyond.x - start.x, beyond.y - start.y),
+  };
+}
+
 export function exitPoint(
   direction: DirectionType,
   laneIndex: number,
@@ -189,7 +223,7 @@ export function exitPoint(
   progress: number,
 ): CarPoint {
   if (laneType === "straight") {
-    return crossingPoint(direction, laneIndex, laneType, 1 + progress * 0.35);
+    return straightExitPoint(direction, laneIndex, progress);
   }
   return turnExitPoint(direction, laneType, progress);
 }

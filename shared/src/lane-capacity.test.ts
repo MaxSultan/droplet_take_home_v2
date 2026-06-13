@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Car } from "./car.js";
-import {
-  canFitAnotherCar,
-  maxCarsInIntersection,
-  occupiedCrossingLength,
-} from "./lane-capacity.js";
+import { leadCarHasClearedFollowGap } from "./lane-capacity.js";
 import {
   clearanceMsForLane,
   crossingMsForLane,
@@ -18,41 +14,37 @@ import {
 const minLength = scaleRealLengthToModel(MIN_CAR_LENGTH_INCHES);
 const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
 
-function testCar(id: number, length: number) {
-  return new Car(
-    id,
-    length,
-    clearanceMsForLane(length, "straight"),
-    crossingMsForLane(length, "straight"),
-  );
+function crossingCar(length: number, crossingElapsedMs: number) {
+  const car = new Car(1, length, clearanceMsForLane("straight"), crossingMsForLane("straight"));
+  car.crossingElapsedMs = crossingElapsedMs;
+  return car;
 }
 
-describe("lane capacity", () => {
-  it("reports zero occupied length for an empty crossing", () => {
-    expect(occupiedCrossingLength([])).toBe(0);
+describe("lane following gap", () => {
+  it("blocks a follower while the lead car has barely entered", () => {
+    expect(leadCarHasClearedFollowGap(crossingCar(minLength, 0))).toBe(false);
   });
 
-  it("includes follow spacing between crossing cars", () => {
-    const cars = [testCar(1, 1), testCar(2, 1)];
-    expect(occupiedCrossingLength(cars)).toBe(2 + MIN_FOLLOW_SPACING_MODEL_UNITS);
+  it("lets a follower in once the lead car has cleared its length plus spacing", () => {
+    const lead = crossingCar(minLength, 0);
+    const requiredProgress =
+      (minLength + MIN_FOLLOW_SPACING_MODEL_UNITS) / INTERSECTION_LENGTH_MODEL_UNITS;
+    lead.crossingElapsedMs = lead.crossingMs * (requiredProgress + 0.01);
+
+    expect(leadCarHasClearedFollowGap(lead)).toBe(true);
   });
 
-  it("computes max cars for uniform min-length vehicles", () => {
-    expect(maxCarsInIntersection(minLength)).toBeGreaterThan(1);
+  it("requires a longer lead car to travel further before a follower may enter", () => {
+    const longLeadHalfway = crossingCar(maxLength, crossingMsForLane("straight") * 0.5);
+    const shortLeadHalfway = crossingCar(minLength, crossingMsForLane("straight") * 0.5);
+
+    expect(leadCarHasClearedFollowGap(shortLeadHalfway)).toBe(true);
+    expect(leadCarHasClearedFollowGap(longLeadHalfway)).toBe(false);
   });
 
-  it("allows only one max-length car in the intersection", () => {
-    expect(maxCarsInIntersection(maxLength)).toBe(1);
-    expect(canFitAnotherCar([], testCar(1, maxLength))).toBe(true);
-    expect(canFitAnotherCar([testCar(1, maxLength)], testCar(2, maxLength))).toBe(false);
-  });
-
-  it("allows a second min-length car when there is room and follow spacing", () => {
-    const first = testCar(1, minLength);
-    const second = testCar(2, minLength);
-
-    expect(canFitAnotherCar([first], second)).toBe(
-      minLength + MIN_FOLLOW_SPACING_MODEL_UNITS + minLength <= INTERSECTION_LENGTH_MODEL_UNITS,
+  it("treats a fully crossed lead car as clear", () => {
+    expect(leadCarHasClearedFollowGap(crossingCar(maxLength, crossingMsForLane("straight")))).toBe(
+      true,
     );
   });
 });

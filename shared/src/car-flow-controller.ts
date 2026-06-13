@@ -1,5 +1,5 @@
 import type { Intersection } from "./intersection.js";
-import { canFitAnotherCar } from "./lane-capacity.js";
+import { leadCarHasClearedFollowGap } from "./lane-capacity.js";
 import { canStartCrossing } from "./lane-permission.js";
 import type { Lane } from "./lane.js";
 import type { CarCrossingEvent } from "./socket-events.js";
@@ -40,24 +40,10 @@ export class CarFlowController {
   ): CarCrossingEvent[] {
     const events: CarCrossingEvent[] = [];
 
-    for (let index = lane.crossings.length - 1; index >= 0; index--) {
-      const car = lane.crossings[index];
-      if (car === undefined) {
-        continue;
-      }
+    lane.advanceCrossings(deltaMs);
 
-      car.crossingElapsedMs += deltaMs;
-      if (car.isCrossingComplete()) {
-        lane.crossings.splice(index, 1);
-      }
-    }
-
-    while (lane.queue.length > 0) {
-      const next = lane.queue[0];
-      if (next === undefined) {
-        return events;
-      }
-
+    let next = lane.headOfQueue();
+    while (next !== undefined) {
       if (!canStartCrossing(lane.type, lights)) {
         return events;
       }
@@ -66,21 +52,25 @@ export class CarFlowController {
         return events;
       }
 
-      if (!canFitAnotherCar(lane.crossings, next)) {
+      const lead = lane.crossings[lane.crossings.length - 1];
+      if (lead !== undefined && !leadCarHasClearedFollowGap(lead)) {
         return events;
       }
 
-      lane.queue.shift();
-      next.crossingElapsedMs += deltaMs;
-      lane.crossings.push(next);
+      const crossing = lane.beginCrossing(deltaMs);
+      if (crossing === undefined) {
+        return events;
+      }
       events.push({
-        carId: next.id,
+        carId: crossing.id,
         direction,
         laneIndex,
         laneType: lane.type,
-        length: next.length,
-        crossingMs: next.crossingMs,
+        length: crossing.length,
+        crossingMs: crossing.crossingMs,
       });
+
+      next = lane.headOfQueue();
     }
 
     return events;

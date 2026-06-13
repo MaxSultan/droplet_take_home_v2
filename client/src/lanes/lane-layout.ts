@@ -1,4 +1,5 @@
 import type { DirectionType, LaneType } from "@traffic/shared";
+import { LANE_TYPE_SEQUENCE, TURN_OUTGOING } from "@traffic/shared";
 import {
   CANVAS_SIZE,
   LANE_WIDTH,
@@ -52,8 +53,6 @@ function southHalfCenterY(): number {
 function laneCenters(halfCenter: number, offsets: readonly number[]): readonly number[] {
   return offsets.map((offset) => halfCenter + offset);
 }
-
-const LANE_TYPES: readonly LaneType[] = ["left", "straight", "straight", "right"];
 
 function incomingLaneCenters(direction: DirectionType): readonly number[] {
   switch (direction) {
@@ -157,7 +156,7 @@ function buildLanePlacements(
   approachCoord: number,
 ): readonly LanePlacement[] {
   const centers = incomingLaneCenters(direction);
-  return LANE_TYPES.map((laneType, index) => {
+  return LANE_TYPE_SEQUENCE.map((laneType, index) => {
     const center = centers[index];
     if (center === undefined) {
       throw new Error(`Missing lane center for ${direction} index ${index}`);
@@ -178,15 +177,20 @@ export function incomingLaneCenter(direction: DirectionType, laneIndex: number):
   return center;
 }
 
+/**
+ * Left turns merge into the outbound lane nearest the median; right turns into
+ * the curb lane. With offsets [+LANE_WIDTH, 0, -LANE_WIDTH], the median-side lane
+ * is index 0 on the low-coordinate half (west/north) and index 2 on the
+ * high-coordinate half (east/south).
+ */
 export function outgoingTurnLaneIndex(outgoing: DirectionType, laneType: "left" | "right"): number {
   switch (outgoing) {
     case "North":
-    case "South":
-      return laneType === "left" ? 2 : 0;
-    case "West":
-      return laneType === "left" ? 0 : 2;
     case "East":
       return laneType === "left" ? 2 : 0;
+    case "South":
+    case "West":
+      return laneType === "left" ? 0 : 2;
   }
 }
 
@@ -202,27 +206,13 @@ export function outgoingTurnLaneCenter(
   return center;
 }
 
-/** Inner southbound departure lane on the west half (x≈276), clear of south approach traffic. */
-export function westHalfSouthboundTurnLaneCenter(): number {
-  const center = laneCenters(westHalfCenterX(), [LANE_WIDTH * 1, 0, -LANE_WIDTH * 1] as const)[0];
-  if (center === undefined) {
-    throw new Error("Missing west-half southbound turn lane");
-  }
-  return center;
-}
-
-/** @deprecated Use outgoingTurnLaneIndex(outgoing, laneType) */
-export function outgoingLaneIndex(laneType: "left" | "right"): number {
-  return laneType === "left" ? 0 : 2;
-}
-
 export function outgoingLaneCenters(outgoingTravel: DirectionType): readonly number[] {
   const outgoingOffsets = [LANE_WIDTH * 1, 0, -LANE_WIDTH * 1] as const;
   switch (outgoingTravel) {
-    case "South":
-      return laneCenters(eastHalfCenterX(), outgoingOffsets);
     case "North":
       return laneCenters(eastHalfCenterX(), outgoingOffsets);
+    case "South":
+      return laneCenters(westHalfCenterX(), outgoingOffsets);
     case "West":
       return laneCenters(northHalfCenterY(), outgoingOffsets);
     case "East":
@@ -280,21 +270,11 @@ export function outgoingTravelAngle(outgoing: DirectionType): number {
   }
 }
 
-export const TURN_OUTGOING: Record<DirectionType, { left: DirectionType; right: DirectionType }> = {
-  North: { left: "East", right: "West" },
-  South: { left: "West", right: "East" },
-  East: { left: "South", right: "North" },
-  West: { left: "North", right: "South" },
-};
-
 export function outgoingTurnLaneCenterForApproach(
   approach: DirectionType,
   laneType: "left" | "right",
 ): number {
   const outgoing = TURN_OUTGOING[approach][laneType];
-  if (outgoing === "South" && (approach === "East" || approach === "West")) {
-    return westHalfSouthboundTurnLaneCenter();
-  }
   return outgoingTurnLaneCenter(outgoing, laneType);
 }
 
@@ -474,7 +454,7 @@ export function outgoingLaneStripes(): readonly LaneStripe[] {
   const outgoingOffsets = [LANE_WIDTH * 1, 0, -LANE_WIDTH * 1] as const;
   const stripes: LaneStripe[] = [];
 
-  const southboundOutgoing = laneCenters(eastHalfCenterX(), outgoingOffsets);
+  const southboundOutgoing = laneCenters(westHalfCenterX(), outgoingOffsets);
   for (const x of southboundOutgoing) {
     stripes.push({
       axis: "y",

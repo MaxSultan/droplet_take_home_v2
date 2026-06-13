@@ -25,8 +25,8 @@ export class ApproachView {
     this.container.addChild(leftMount, mainMount);
   }
 
-  update(snapshot: ApproachSnapshot, phaseElapsedMs: number): void {
+  update(snapshot: ApproachSnapshot): void {
     this.mainLight.setState(snapshot.mainLight);
-    this.leftTurnLight.setState(snapshot.leftTurnLight, phaseElapsedMs);
+    this.leftTurnLight.setState(snapshot.leftTurnLight);
   }
 }

@@ -1,38 +1,33 @@
 import type { ApproachSnapshot, LaneSnapshot } from "@traffic/shared";
-import { canFitAnotherCarLength, canStartCrossing } from "@traffic/shared";
+import { canStartCrossing, leadCarHasClearedFollowGap } from "@traffic/shared";
 import type { LaneType } from "@traffic/shared";
 
-export type WaitReason = "capacity" | "light" | "not-front" | null;
-
-export function laneLightPermits(laneType: LaneType, approach: ApproachSnapshot): boolean {
+function laneLightPermits(laneType: LaneType, approach: ApproachSnapshot): boolean {
   return canStartCrossing(laneType, {
     main: approach.mainLight,
     left: approach.leftTurnLight,
   });
 }
 
-export function waitReasonForQueuedCar(
-  approach: ApproachSnapshot,
-  lane: LaneSnapshot,
-  queueIndex: number,
-): WaitReason {
-  if (queueIndex !== 0) {
-    return "not-front";
+/**
+ * A head-of-line car shows the "waiting" treatment only when its light permits
+ * crossing but the car ahead of it in the intersection has not yet advanced far
+ * enough to leave a following gap.
+ */
+export function isHeadCarFollowBlocked(approach: ApproachSnapshot, lane: LaneSnapshot): boolean {
+  const head = lane.queue[0];
+  if (head === undefined) {
+    return false;
   }
 
   if (!laneLightPermits(lane.type, approach)) {
-    return "light";
+    return false;
   }
 
-  const next = lane.queue[0];
-  if (next === undefined) {
-    return null;
+  const lead = lane.crossings[lane.crossings.length - 1];
+  if (lead === undefined) {
+    return false;
   }
 
-  const crossingLengths = lane.crossings.map((car) => car.length);
-  if (!canFitAnotherCarLength(crossingLengths, next.length)) {
-    return "capacity";
-  }
-
-  return null;
+  return !leadCarHasClearedFollowGap(lead);
 }

@@ -6,13 +6,14 @@ import { IntersectionController } from "./intersection-controller.js";
 describe("IntersectionController", () => {
   it("advances to the next phase after duration elapses", () => {
     const controller = new IntersectionController(new Intersection(), DEFAULT_PHASES);
-    const first = controller.tick(0);
+    controller.tick(0);
+    const first = controller.snapshot();
 
     expect(first.phaseLabel).toBe("NS_GREEN_STRAIGHT");
     expect(first.approaches.find((a) => a.direction === "North")?.mainLight).toBe("green");
 
     controller.tick(15_000);
-    const second = controller.tick(0);
+    const second = controller.snapshot();
 
     expect(second.phaseLabel).toBe("NS_YELLOW_STRAIGHT");
   });
@@ -20,7 +21,8 @@ describe("IntersectionController", () => {
   it("applies light states for the active straight phase", () => {
     const controller = new IntersectionController(new Intersection(), DEFAULT_PHASES);
     controller.tick(0);
-    const snapshot = controller.tick(1);
+    controller.tick(1);
+    const snapshot = controller.snapshot();
 
     const north = snapshot.approaches.find((a) => a.direction === "North");
     expect(north?.mainLight).toBe("green");
@@ -32,7 +34,8 @@ describe("IntersectionController", () => {
     const controller = new IntersectionController(new Intersection(), DEFAULT_PHASES);
     controller.tick(15_000);
     controller.tick(4_000);
-    const snapshot = controller.tick(0);
+    controller.tick(0);
+    const snapshot = controller.snapshot();
 
     expect(snapshot.phaseLabel).toBe("ALL_RED");
     for (const approach of snapshot.approaches) {
@@ -46,7 +49,8 @@ describe("IntersectionController", () => {
     controller.tick(15_000);
     controller.tick(4_000);
     controller.tick(3_000);
-    const snapshot = controller.tick(0);
+    controller.tick(0);
+    const snapshot = controller.snapshot();
 
     expect(snapshot.phaseLabel).toBe("NS_GREEN_LEFT");
 

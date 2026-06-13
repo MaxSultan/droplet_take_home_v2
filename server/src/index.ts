@@ -6,7 +6,7 @@ import {
   DEFAULT_PHASES,
   Intersection,
   IntersectionController,
-} from "../../shared/src/index.js";
+} from "@traffic/shared";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const TICK_MS = 100;
@@ -20,10 +20,7 @@ const httpServer = createServer();
 const io = new Server(httpServer);
 
 io.on("connection", (socket) => {
-  socket.emit(
-    "intersection:state",
-    controller.intersection.snapshot(controller.currentPhase.label, controller.phaseElapsedMs),
-  );
+  socket.emit("intersection:state", controller.snapshot());
 });
 
 setInterval(() => {
@@ -31,13 +28,13 @@ setInterval(() => {
     io.emit("car:enqueued", event);
   }
 
-  const snapshot = controller.tick(TICK_MS);
+  controller.tick(TICK_MS);
 
   for (const event of carFlow.tick(TICK_MS, intersection, controller.phaseRemainingMs)) {
     io.emit("car:crossing", event);
   }
 
-  io.emit("intersection:state", snapshot);
+  io.emit("intersection:state", controller.snapshot());
 }, TICK_MS);
 
 httpServer.listen(PORT);

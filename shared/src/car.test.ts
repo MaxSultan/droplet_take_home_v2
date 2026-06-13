@@ -3,7 +3,7 @@ import { Car } from "./car.js";
 import {
   clearanceMsForLane,
   crossingMsForLane,
-  crossingMsForLength,
+  CROSSING_MS,
   MAX_CAR_LENGTH_INCHES,
   MIN_CAR_LENGTH_INCHES,
   scaleRealLengthToModel,
@@ -19,14 +19,14 @@ describe("Car", () => {
     const short = new Car(
       1,
       shortLength,
-      clearanceMsForLane(shortLength, "straight"),
-      crossingMsForLane(shortLength, "straight"),
+      clearanceMsForLane("straight"),
+      crossingMsForLane("straight"),
     );
     const long = new Car(
       2,
       longLength,
-      clearanceMsForLane(longLength, "straight"),
-      crossingMsForLane(longLength, "straight"),
+      clearanceMsForLane("straight"),
+      crossingMsForLane("straight"),
     );
 
     expect(short.crossingMs).toBeGreaterThan(0);
@@ -47,38 +47,28 @@ describe("Car", () => {
 
 describe("clearance vs crossing time", () => {
   it("uses shorter clearance than full crossing for turn lanes", () => {
-    const length = MAX_MODEL_LENGTH;
-    const clearance = clearanceMsForLane(length, "left");
-    const crossing = crossingMsForLane(length, "left");
+    const clearance = clearanceMsForLane("left");
+    const crossing = crossingMsForLane("left");
 
     expect(clearance).toBeLessThan(crossing);
     expect(clearance).toBeLessThanOrEqual(15_000);
   });
 
   it("extends straight crossing beyond clearance for exit travel", () => {
-    const length = MIN_MODEL_LENGTH;
-    const clearance = clearanceMsForLane(length, "straight");
-    const crossing = crossingMsForLane(length, "straight");
+    const clearance = clearanceMsForLane("straight");
+    const crossing = crossingMsForLane("straight");
 
-    expect(clearance).toBe(crossingMsForLength(length));
+    expect(clearance).toBe(CROSSING_MS);
     expect(crossing).toBeGreaterThan(clearance);
   });
 });
 
 describe("crossingMsForLane", () => {
   it("uses longer crossing times for turn lanes while clearance fits green", () => {
-    const length = MIN_MODEL_LENGTH;
-    const straight = crossingMsForLength(length);
-    const maxLength = MAX_MODEL_LENGTH;
-
-    expect(crossingMsForLane(length, "straight")).toBeGreaterThan(straight);
-    expect(crossingMsForLane(length, "left")).toBeGreaterThan(
-      crossingMsForLane(length, "straight"),
-    );
-    expect(crossingMsForLane(length, "right")).toBeGreaterThan(
-      crossingMsForLane(length, "straight"),
-    );
-    expect(clearanceMsForLane(maxLength, "left")).toBeLessThanOrEqual(15_000);
-    expect(clearanceMsForLane(maxLength, "right")).toBeLessThanOrEqual(15_000);
+    expect(crossingMsForLane("straight")).toBeGreaterThan(CROSSING_MS);
+    expect(crossingMsForLane("left")).toBeGreaterThan(crossingMsForLane("straight"));
+    expect(crossingMsForLane("right")).toBeGreaterThan(crossingMsForLane("straight"));
+    expect(clearanceMsForLane("left")).toBeLessThanOrEqual(15_000);
+    expect(clearanceMsForLane("right")).toBeLessThanOrEqual(15_000);
   });
 });

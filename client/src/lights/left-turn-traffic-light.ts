@@ -3,7 +3,6 @@ import type { LeftTurnLight } from "@traffic/shared";
 import { BULB_RADIUS, BULB_SPACING, LIGHT_HOUSING } from "../constants.js";
 import { DIM_LIGHT_COLORS, LIGHT_COLORS } from "./light-colors.js";
 
-const FLASH_INTERVAL_MS = 500;
 const BULB_ORDER: readonly ("red" | "yellow" | "green")[] = ["red", "yellow", "green"];
 
 export class LeftTurnTrafficLight {
@@ -32,35 +31,16 @@ export class LeftTurnTrafficLight {
     this.setState("red");
   }
 
-  setState(state: LeftTurnLight, elapsedMs = 0): void {
-    const activeBulb = this.resolveActiveBulb(state, elapsedMs);
+  setState(state: LeftTurnLight): void {
     for (const color of BULB_ORDER) {
       const bulb = this.bulbs.get(color);
       if (!bulb) {
         continue;
       }
-      const isActive = color === activeBulb.name;
-      this.drawBulb(bulb, color, isActive, isActive ? activeBulb.color : undefined);
+      const isActive = color === state;
+      this.drawBulb(bulb, color, isActive, isActive ? LIGHT_COLORS[state] : undefined);
     }
-    this.arrow.alpha = activeBulb.lit ? 1 : 0.35;
-  }
-
-  private resolveActiveBulb(
-    state: LeftTurnLight,
-    elapsedMs: number,
-  ): { name: (typeof BULB_ORDER)[number]; color: number; lit: boolean } {
-    if (state === "flashing_orange") {
-      const lit = Math.floor(elapsedMs / FLASH_INTERVAL_MS) % 2 === 0;
-      return {
-        name: "yellow",
-        color: lit ? LIGHT_COLORS.flashing_orange : DIM_LIGHT_COLORS.yellow,
-        lit,
-      };
-    }
-    if (state === "red" || state === "yellow" || state === "green") {
-      return { name: state, color: LIGHT_COLORS[state], lit: true };
-    }
-    return { name: "red", color: LIGHT_COLORS.red, lit: true };
+    this.arrow.alpha = 1;
   }
 
   private drawBulb(

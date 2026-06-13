@@ -1034,3 +1034,324 @@ Arrow placement
 Moved arrows further upstream (ARROW_APPROACH_OFFSET: 22 → 38) so they sit clearly before the intersection, as shown in the reference image.
 
 Run npm run dev to review.
+
+audit this project and tell me where there is tech debt, where this is overengineered, where are there one off solutions that should be systematic
+
+document the domain model
+document the frontend state and how it works
+
+explain why we use an interesection screenshot passing the whole state, but for cars enqueuing and crossing we use event driven architecture
+
+I'll audit this project. Let me start by exploring the codebase structure to understand what we're working with.
+
+I'll explore the project structure first.
+
+    "*.{ts,tsx}": [
+      "eslint --fix"
+    ]
+
+}
+}
+This is a traffic intersection simulation with client/server/shared architecture. Let me explore the structure thoroughly and read the existing docs.
+
+client/src/main.ts
+client/src/views/approach-view.ts
+client/src/views/intersection-view.ts
+client/src/views/road-view.ts
+client/tsconfig.json
+Let me read the existing documentation and core shared domain files.
+
+I have good context from the docs. Now let me read the actual source code, starting with the shared domain layer.
+
+Now the client car traffic controller, which holds the frontend state. Let me read the cars directory files.
+
+Let me read the remaining layout/geometry files that the audit references, plus check what's implemented vs. the spec.
+
+Let me verify which spec features are implemented (walk button, sensors, flashing orange).
+
+I now have a complete picture of the codebase. Here is the audit and documentation.
+
+Traffic Intersection — Audit & Documentation
+How the system fits together (orientation)
+Three layers, exactly as the rules prescribe (shared domain / server sim / client render):
+
+shared/ — pure, I/O-free domain + simulation logic. Tested with Vitest.
+server/ — a single setInterval loop at 100 ms that drives the sim and pushes state over Socket.io.
+client/ — Pixi.js renderer that reconstructs animation from server state.
+The server is authoritative; the client never simulates traffic rules, only renders and interpolates.
+
+1. Domain model (shared/)
+   Entities
+   Entity File Responsibility
+   Light<T>
+   light.ts
+   Mutable wrapper holding one light state value (state + updateState).
+   Lane
+   lane.ts
+   A typed (left/straight/right) container with two arrays: queue (waiting) and crossings (in-intersection).
+   Approach
+   approach.ts
+   One arm of the intersection: a direction, a mainLight, a leftTurnLight, and a fixed 4-tuple of lanes [left, straight, straight, right].
+   Intersection
+   intersection.ts
+   Owns 4 fixed approaches (N/S/E/W). Produces snapshot().
+   Phase
+   phase.ts
+   An immutable (label, durationMs, lights) record. lights is Record<DirectionType, {main, left}>.
+   IntersectionController
+   intersection-controller.ts
+   A phase timer. tick(deltaMs) advances the phase index when elapsed ≥ duration, applies the phase's light states to every approach, and returns a snapshot.
+   CarSpawner
+   car-spawner.ts
+   Probabilistic spawner; every random interval it enqueues one Car into a random lane and emits a CarEnqueuedEvent.
+   CarFlowController
+   car-flow-controller.ts
+   Per tick, advances crossing cars and dequeues head-of-line cars into crossings when permitted. Emits CarCrossingEvents.
+   Car
+   car.ts
+   id, length, clearanceMs, crossingMs, mutable crossingElapsedMs.
+   The core domain invariant
+   A car may leave the queue and enter the intersection only when all three gates pass (car-flow-controller.ts):
+
+car-flow-controller.ts
+Lines 61-71
+if (!canStartCrossing(lane.type, lights)) {
+return events;
+}
+if (phaseRemainingMs < next.clearanceMs) {
+return events;
+}
+if (!canFitAnotherCar(lane.crossings, next)) {
+return events;
+}
+Light permission (lane-permission.ts) — left lanes obey the left light, others obey the main light; green or yellow permits.
+Phase-time safety — the car won't be admitted unless enough green/yellow remains for it to clear (phaseRemainingMs ≥ clearanceMs). This is what keeps cars from being stranded mid-intersection at phase change.
+Spatial capacity (lane-capacity.ts) — the intersection box has a finite length (INTERSECTION_LENGTH_MODEL_UNITS); cars + follow gaps must fit.
+The phase schedule
+DEFAULT_PHASES is a fixed 12-phase cycle (phase.ts): NS-straight → NS-left → EW-straight → EW-left, each green → yellow, separated by a 0.5 s ALL_RED clearance. Conflicting movements never share green, which is the safety property the spec demanded.
+
+Units model
+simulation-config.ts converts real-world inches to abstract "model units" (INCHES_PER_MODEL_UNIT = 152) and defines crossing/clearance timing. Worth knowing: timing is effectively uniform — see audit item T-2.
+
+2. Frontend state and how it works
+   The client has no traffic logic. Its entire job is to reconstruct smooth animation from two inputs: discrete car events and periodic full snapshots. Nearly all client state lives in one class.
+
+CarTrafficController — the state holder
+
+car-traffic-controller.ts
+Lines 35-39
+export class CarTrafficController {
+readonly container = new Container();
+private readonly cars = new Map<number, TrackedCar>();
+private readonly backendCarIds = new Set<number>();
+private readonly pendingByLane = new Map<string, PendingCar[]>();
+cars: Map<id, TrackedCar> — the local source of truth for rendering. Each TrackedCar carries its Pixi visual plus animation bookkeeping: enteringElapsedMs, enteringTargetQueueIndex, exitingElapsedMs, and a sticky wasCrossing flag.
+backendCarIds: Set — the set of car ids the latest snapshot says still exist. Rebuilt every snapshot; used to decide who should keep rendering vs. begin exiting/removal.
+pendingByLane: Map — cars that have an enqueue event but haven't yet appeared in a snapshot. This bridges the gap between the event and the confirming snapshot so queue positions can be computed immediately.
+A car's lifecycle (client state machine)
+Each TrackedCar flows through four visual phases, chosen each frame in tick():
+
+Entering — onEnqueued creates the TrackedCar; enteringElapsedMs accumulates locally; the car lerps from an off-screen spawn point to its queue slot (enteringPoint).
+Queued — once the snapshot confirms the car (backendCarIds.has(id)), it snaps to its bumper-to-bumper queue slot (queuePoint). The head car turns orange if blocked by capacity (isWaiting).
+Crossing — onCrossing sets wasCrossing = true; while the snapshot reports the car in crossings, progress is read from crossing.crossingElapsedMs / crossingMs and mapped onto a straight centerline or a cubic-bezier turn (crossingPoint).
+Exiting — when a car that was crossing disappears from the snapshot, exitingElapsedMs starts; it lerps off-screen (exitPoint), then is destroyed.
+Two entry points, one shared snapshot
+IntersectionView holds latestSnapshot and feeds the controller from two clocks:
+
+Socket-driven (render → syncSnapshot, ~10 Hz): reconciles the local cars map against truth — adds confirmed cars, removes vanished ones, flips cars into exiting.
+Frame-driven (tick, ~60 Hz): advances local animation timers and writes Pixi transforms.
+So: snapshots reconcile identity and existence; the render ticker interpolates motion. The pendingByLane/effectiveQueueLengths machinery exists purely to make queue layout correct in the brief window before a snapshot confirms an event.
+
+3. Why snapshots for the intersection, but events for cars?
+   This is the right question to ask, and the honest answer has two parts: the principle, and a caveat that the current code only half-follows it.
+
+The principle: level-triggered vs. edge-triggered state
+Intersection/light state is level-triggered, bounded, and idempotent. What the renderer needs is the current value ("the north light is green right now"), not the moment it changed. That state is tiny and fixed-size (4 approaches × 2 lights + phase label + elapsed), and it changes every tick anyway. Broadcasting the whole thing every tick is:
+
+Self-healing — a dropped or out-of-order message is irrelevant; the next snapshot 100 ms later overwrites it. No client could drift.
+Trivial to render — the view just reads the latest values and redraws; no diffing, no history.
+Cheap — constant size regardless of traffic.
+Car enqueue/crossing are edge-triggered, identity-bearing transitions. "Car 42 just entered the queue" and "car 42 just started crossing" are one-time events that need to fire an animation on the client's own clock (the 450 ms enter lerp, the start of a bezier). A snapshot can tell you a car is in the queue, but not the instant it arrived — and the arrival instant is exactly what triggers the animation. Modeling these as events means:
+
+The server detects the edge once and pushes it; the client doesn't have to diff successive snapshots to discover "what's new."
+Per-entity lifecycle (spawn → cross → exit) maps naturally onto discrete messages keyed by carId.
+Car state is unbounded (N cars), so you want deltas, not a full re-send of everything that didn't change.
+Rule of thumb the codebase is reaching for: snapshot the small, continuous, must-be-current state; event the discrete, identity-bearing transitions.
+
+The caveat (and this is a real finding)
+The implementation doesn't fully commit to that split — it's a hybrid, and the snapshot also carries the full car arrays:
+
+intersection.ts
+Lines 5-9
+export type LaneSnapshot = {
+type: LaneType;
+queue: CarSnapshot[];
+crossings: CarSnapshot[];
+};
+So every car is transmitted both as an event and in every snapshot, and the events arrive on the same 100 ms tick as the snapshot. The events buy you almost nothing in latency; what they actually buy is server-side edge detection (the client doesn't diff snapshots to find new cars). The cost is a genuine dual source of truth and the entire pendingByLane / wasCrossing / effectiveQueueLengths reconciliation layer that exists to keep events and snapshots from contradicting each other.
+
+A cleaner version would pick one of:
+
+Snapshot-only: derive enqueue/crossing edges by diffing the car arrays client-side, delete events and pendingByLane. Simpler, slightly more client diffing, no behavior change since both already arrive together.
+Event-authoritative + lightweight snapshot: stop sending full queue[]/crossings[]; keep the snapshot for lights/phase only, drive all car motion from events + the client clock. Less bandwidth, but the client becomes responsible for correctness (drift risk).
+The current design is defensible for a take-home, but it's worth naming that it pays for both models at once.
+
+4. Audit findings
+   A. Tech debt
+   TD-1 — Snapshot/event ordering inconsistency in the server loop. The snapshot is built before carFlow.tick() mutates the lanes, but emitted after:
+
+index.ts
+Lines 34-40
+const snapshot = controller.tick(TICK_MS);
+for (const event of carFlow.tick(TICK_MS, intersection, controller.phaseRemainingMs)) {
+io.emit("car:crossing", event);
+}
+io.emit("intersection:state", snapshot);
+Result: car:crossing events for this tick describe cars that are still shown in the queue in the snapshot emitted alongside them. Spawns (run before controller.tick) are in the snapshot; crossings are not. The client absorbs this via wasCrossing, but it's an undocumented, fragile invariant. Generating the snapshot after all mutation would make events and snapshot consistent.
+
+TD-2 — Timing functions take length and ignore it. clearanceMsForLane(\_modelLength, …) and crossingMsForLength(modelLength) both discard the parameter (void modelLength). Car length affects queue spacing but not timing. The signatures lie about what matters. Either honor length or drop the parameter.
+
+simulation-config.ts
+Lines 24-27
+export function crossingMsForLength(modelLength: number): number {
+void modelLength;
+return CROSSING_MS;
+}
+TD-3 — Lane is anemic; encapsulation is leaked. Lane exposes public mutable queue/crossings and CarFlowController reaches in and splices them directly (lane.queue.shift(), lane.crossings.push(), lane.crossings.splice()). The queue→crossing→done transitions are domain behavior that belongs on Lane (e.g. beginCrossing(), advanceCrossings()). This violates the SOLID/"no God object" intent in the project rules by spreading lane mechanics across a controller.
+
+TD-4 — Snapshot leaks server-only fields and duplicates event data. CarSnapshot ships clearanceMs (a server gating value the renderer never uses) for every car, every tick, in addition to data already sent via events. Redundant bandwidth and a concern leak.
+
+TD-5 — The riskiest code is untested. CarTrafficController's reconciliation (the pending/exiting/wasCrossing state machine) is the most bug-prone module in the repo and has no tests. Tests cover the (already-pure, low-risk) shared domain and car-paths geometry instead.
+
+TD-6 — Duplicated domain tables across shared and client. The lane-type sequence ["left","straight","straight","right"] lives in both Approach (shared) and LANE_TYPES (client), and turn-direction mapping (TURN_OUTGOING) is client-only domain knowledge. PR_DESCRIPTION already admits drift bit them once. These tables should be exported from shared.
+
+TD-7 — Crossing animation is stepped at 10 Hz while entering/exiting are smooth at 60 Hz. Entering/exiting accumulate local deltaMs; crossing reads crossingElapsedMs straight from the 10 Hz snapshot. Three animation phases, three time sources — crossing motion can look choppier than the rest. (See O-1 below; this is also a consistency problem.)
+
+B. Overengineering / speculative generality
+OE-1 — flashing_orange infrastructure that never fires. The type, the renderer (LeftTurnTrafficLight.resolveActiveBulb), and the phaseElapsedMs plumbed through ApproachView.update → setState all exist to flash a light — but DEFAULT_PHASES never emits flashing_orange. A whole branch (and the elapsedMs parameter threading) is dead in practice. Either implement the protected/permissive left turn that triggers it, or remove the machinery.
+
+OE-2 — WaitReason enum is 4-valued; only one value is used. waitReasonForQueuedCar computes "capacity" | "light" | "not-front" | null, but isWaiting only ever acts on "capacity" for the head car. The other cases are computed and discarded.
+
+OE-3 — Dead/unused exports inflate the API surface. MS_PER_MODEL_UNIT (exported, referenced nowhere), crossingMsForLength and maxCarsInIntersection and occupiedCrossingLength(Car[]) (only used by their own tests), and both canFitAnotherCar and canFitAnotherCarLength exported. index.ts re-exports ~20 symbols, several of which are internal helpers.
+
+OE-4 — Light<T> generic wrapper. It's get state() + updateState() over a single field — effectively a typed box. It came from the spec's OOD sketch; it earns little over a plain typed property and adds indirection.
+
+OE-5 — pendingByLane guards a one-tick race. Because events and snapshots arrive on the same tick, the window pendingByLane/effectiveQueueLengths protects is ~0–100 ms. It's a meaningful chunk of client complexity defending a very small gap (and would disappear entirely under the snapshot-only model in §3).
+
+C. One-off solutions that should be systematic
+OO-1 — Hard-coded special case for E/W → South turns. Outbound lane assignment is uniform except one hand-patched branch:
+
+lane-layout.ts
+Lines 290-299
+export function outgoingTurnLaneCenterForApproach(
+approach: DirectionType,
+laneType: "left" | "right",
+): number {
+const outgoing = TURN_OUTGOING[approach][laneType];
+if (outgoing === "South" && (approach === "East" || approach === "West")) {
+return westHalfSouthboundTurnLaneCenter();
+}
+return outgoingTurnLaneCenter(outgoing, laneType);
+}
+This (plus the bespoke westHalfSouthboundTurnLaneCenter() "x≈276" helper) is the textbook "one-off that should be systematic": outbound-lane selection should fall out of a single consistent lane-geometry model for all 8 turn movements, not a direction-pair exception.
+
+OO-2 — @deprecated function still shipped. outgoingLaneIndex is marked deprecated, superseded by outgoingTurnLaneIndex, and called nowhere. Delete it.
+
+lane-layout.ts
+Lines 214-217
+/\*_ @deprecated Use outgoingTurnLaneIndex(outgoing, laneType) _/
+export function outgoingLaneIndex(laneType: "left" | "right"): number {
+return laneType === "left" ? 0 : 2;
+}
+OO-3 — Magic-constant rotation snap and path extrapolation. Turn rotation hard-snaps at progress >= 0.88 (car-paths.ts), and the straight exit animation is faked by sampling the crossing path past 1.0:
+
+car-paths.ts
+Lines 191-194
+if (laneType === "straight") {
+return crossingPoint(direction, laneIndex, laneType, 1 + progress \* 0.35);
+}
+return turnExitPoint(direction, laneType, progress);
+Both work, but they're clever per-case tweaks rather than a uniform "sample a parametric path with a continuous tangent" approach. The cluster of hand-tuned bezier constants (LEFT_TURN_CROSS_BLEND = 0.68, LEFT_TURN_LANE_ALIGN, the 0.88, the 0.35) is a maintenance hazard.
+
+OO-4 — Three animation phases, three movement strategies. Entering = local lerp on accumulated deltaMs; crossing = progress from server crossingElapsedMs; exiting = local lerp on accumulated deltaMs. A single "path + progress source" abstraction (with progress either local or server-fed, chosen uniformly) would make this systematic and fix TD-7.
+
+OO-5 — Two ways to reference shared. Server imports ../../shared/src/index.js (relative); client imports @traffic/shared (Vite alias). Same package, two conventions. Pick one (a path alias or a workspace package) so tooling/refactors are consistent.
+
+D. Feature/spec gaps (for completeness)
+The spec (INTERSECTION.md) lists three "smart" features that are not implemented, despite some scaffolding: sensor-driven adaptive timing, the walk button, and flashing-orange permissive left turns. The fixed DEFAULT_PHASES cycle implements none of these. This is the largest functional gap and is the reason OE-1's flashing infrastructure is dead. (Also note: ARCHITECTURE.md line 62 still describes the walk button as a server input — the docs over-promise relative to the code.)
+
+Suggested priorities
+Priority Items Why
+High
+TD-1 (emit snapshot after mutation), TD-3 (encapsulate Lane), OO-1 (systematize outbound lanes)
+Correctness/fragility; the special-cases are where future bugs will hide.
+Medium
+§3 decision (snapshot-only vs hybrid → removes OE-5/pendingByLane), TD-5 (test the reconciler), TD-6 (export shared tables)
+Removes the biggest source of accidental complexity.
+Low
+OE-1/OE-2/OE-3/OE-4, OO-2/OO-4, TD-2
+Dead code, cleanup, consistency.
+Would you like me to (a) write this up into the repo (e.g. an AUDIT.md, and fold the domain/frontend sections into ARCHITECTURE.md), or (b) start fixing any of these — TD-1 and OO-1 are the highest-leverage and lowest-risk to tackle first?
+
+Lets leave it as is
+
+tackle that prompt
+
+> lint
+> eslint .
+
+Checking formatting...
+All matched files use Prettier code style!
+All green. Now let me verify the behavior change in the browser — cars should now stream through on green following each other, with the orange "waiting" only appearing briefly.
+
+server:200
+client:200
+Sonnet 4.5 No Thinking
+
+The fix works as intended — cars now stream through on green following each other, orange-waiting is brief, no overlap, no console errors. Let me record this in LLM_LOG.md and run the final quality gate.
+
+Result: 71/71 tests pass; lint, format, and typecheck clean; all phases/turns verified in the browser with no console errors.
+
+## 2026-06-12 — Fix: cars should follow each other through the intersection (prompts/17-final-bugs.md)
+
+===TEST===
+Test Files 10 passed (10)
+Tests 71 passed (71)
+Start at 22:44:27
+Duration 416ms (transform 321ms, setup 0ms, collect 734ms, tests 37ms, environment 1ms, prepare 860ms)
+Done. Fixed the bug from prompts/17-final-bugs.md.
+
+What was wrong
+Queued cars sat orange waiting for the whole intersection to clear before entering. The gate (canFitAnotherCar) required the sum of all crossing cars to fit inside the ~7.9-unit intersection box — so once it was "full," the next car waited for it to drain.
+
+The fix
+Replaced the occupancy model with a following-distance gate in shared/src/lane-capacity.ts:
+
+lane-capacity.ts
+Lines 13-25
+export function leadCarHasClearedFollowGap(lead: CrossingCar): boolean {
+if (lead.crossingMs <= 0) {
+return true;
+}
+const progress = Math.min(1, lead.crossingElapsedMs / lead.crossingMs);
+const distanceTravelled = progress \* INTERSECTION_LENGTH_MODEL_UNITS;
+return distanceTravelled >= lead.length + MIN_FOLLOW_SPACING_MODEL_UNITS;
+}
+A queued car now enters as soon as the car immediately ahead of it has advanced past its own length + the follow gap (it still needs a permitting light and enough green/yellow time, phaseRemaining >= clearanceMs). Cars stream through like real traffic instead of waiting for the box to empty. Longer vehicles naturally make followers wait a bit longer.
+
+Changes
+car-flow-controller.ts — gate entry on leadCarHasClearedFollowGap(last crossing car) instead of total occupancy.
+car-waiting.ts — isHeadCarFollowBlocked so the client's orange tint matches (only while the lead is clearing its gap).
+Removed the now-dead occupancy helpers (occupiedCrossingLength*, canFitAnotherCar*, maxCarsInIntersection); updated the shared export.
+Rewrote the affected flow/capacity tests to assert streaming + following-distance (e.g., a follower joins while the lead is still mid-crossing, and a full queue drains without deadlock).
+Verification
+Browser: cars now stream through on green with proper spacing; orange-waiting is brief/rare; no overlap; no console errors.
+Gate: 71/71 tests pass; lint, format, and typecheck all clean.
+
+This is just the dev-server watcher firing again — the Error matches are the transient vite proxy ECONNREFUSED lines that appear each time tsx restarts the backend after a hot-reload (which happened as I saved the flow-control edits). Not an actual failure. Let me confirm the server is healthy.
+
+server:200
+client:200
+No action needed — the dev server is healthy (server and client both 200). Those Error lines were just the transient vite proxy ECONNREFUSED messages emitted while tsx hot-restarted the backend after my edits, not a real failure.
+
+The follow-distance fix is complete and verified (71/71 tests, lint/format/typecheck clean, browser-confirmed streaming). The dev server is still running if you want to keep going, or I can stop it — just say the word.

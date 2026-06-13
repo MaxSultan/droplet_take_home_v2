@@ -37,7 +37,7 @@ export class IntersectionView {
 
     for (const approach of snapshot.approaches) {
       const view = this.approaches.get(approach.direction);
-      view?.update(approach, snapshot.phaseElapsedMs);
+      view?.update(approach);
     }
 
     this.carTraffic.syncSnapshot(snapshot);

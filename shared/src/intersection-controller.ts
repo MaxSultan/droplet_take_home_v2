@@ -28,7 +28,7 @@ export class IntersectionController {
     return this.currentPhase.durationMs - this.elapsedMs;
   }
 
-  tick(deltaMs: number): IntersectionSnapshot {
+  tick(deltaMs: number): void {
     this.elapsedMs += deltaMs;
 
     if (this.elapsedMs >= this.currentPhase.durationMs) {
@@ -36,7 +36,9 @@ export class IntersectionController {
       this.phaseIndex = (this.phaseIndex + 1) % this.phases.length;
       this.applyPhase(this.currentPhase);
     }
+  }
 
+  snapshot(): IntersectionSnapshot {
     return this.intersection.snapshot(this.currentPhase.label, this.elapsedMs);
   }
 

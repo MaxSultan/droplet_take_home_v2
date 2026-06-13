@@ -59,9 +59,7 @@ describe("CarSpawner", () => {
   it("only enqueues cars and never dequeues or assigns crossings", () => {
     const intersection = new Intersection();
     const lane = intersection.approaches[0].lanes[1];
-    lane.enqueue(
-      new Car(99, 1, clearanceMsForLane(1, "straight"), crossingMsForLane(1, "straight")),
-    );
+    lane.enqueue(new Car(99, 1, clearanceMsForLane("straight"), crossingMsForLane("straight")));
 
     const random = vi
       .fn()

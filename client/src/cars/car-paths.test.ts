@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { crossingPoint, queuePoint } from "./car-paths.js";
 import { displayLength } from "./car-geometry.js";
 import { computeQueueAlongPositions } from "./queue-layout.js";
+import { TURN_OUTGOING } from "@traffic/shared";
 import {
   incomingLaneCenter,
   outgoingTravelAngle,
   outgoingTurnLaneCenter,
-  westHalfSouthboundTurnLaneCenter,
-  TURN_OUTGOING,
 } from "../lanes/lane-layout.js";
 import {
   sampleTurnCurve,
@@ -142,29 +141,30 @@ describe("turn merge", () => {
     }
   });
 
-  it("finishes westbound left turn on west-half southbound outbound lane", () => {
-    const southDeparture = westHalfSouthboundTurnLaneCenter();
+  it("finishes westbound left turn on the inner west-half southbound lane", () => {
+    const southInner = outgoingTurnLaneCenter("South", "left");
     const merge = turnMergePoint("East", "left");
-    expect(merge.x).toBeCloseTo(southDeparture, 0);
-    expect(merge.x).toBeGreaterThanOrEqual(260);
-    expect(merge.x).toBeLessThanOrEqual(280);
+    expect(merge.x).toBeCloseTo(southInner, 0);
+    expect(merge.x).toBeGreaterThan(262);
+    expect(merge.x).toBeLessThan(300);
     expect(merge.y).toBeGreaterThan(300);
 
     const finished = crossingPoint("East", 0, "left", 1);
-    expect(finished.x).toBeCloseTo(southDeparture, 0);
+    expect(finished.x).toBeCloseTo(southInner, 0);
     expect(finished.y).toBeCloseTo(merge.y, 0);
   });
 
-  it("finishes eastbound right turn on west-half southbound outbound lane", () => {
-    const southDeparture = westHalfSouthboundTurnLaneCenter();
+  it("finishes eastbound right turn on the west-half southbound curb lane", () => {
+    const southCurb = outgoingTurnLaneCenter("South", "right");
+    const southInner = outgoingTurnLaneCenter("South", "left");
     const merge = turnMergePoint("West", "right");
-    expect(merge.x).toBeCloseTo(southDeparture, 0);
-    expect(merge.x).toBeGreaterThanOrEqual(260);
-    expect(merge.x).toBeLessThanOrEqual(280);
+    expect(merge.x).toBeCloseTo(southCurb, 0);
+    expect(merge.x).toBeLessThan(southInner);
+    expect(merge.x).toBeLessThan(300);
     expect(merge.y).toBeGreaterThan(300);
 
     const finished = crossingPoint("West", 3, "right", 1);
-    expect(finished.x).toBeCloseTo(southDeparture, 0);
+    expect(finished.x).toBeCloseTo(southCurb, 0);
   });
 
   it("finishes eastbound left turn on northbound outbound lane", () => {
@@ -204,8 +204,8 @@ describe("turn merge", () => {
 
   it("merges onto the outbound road half, not oncoming lanes", () => {
     const southboundEntry = turnEntryPoint("West", "right");
-    expect(southboundEntry.x).toBeGreaterThanOrEqual(260);
-    expect(southboundEntry.x).toBeLessThanOrEqual(280);
+    expect(southboundEntry.x).toBeLessThan(300);
+    expect(southboundEntry.x).toBeCloseTo(outgoingTurnLaneCenter("South", "right"), 0);
 
     const westboundEntry = turnEntryPoint("South", "left");
     expect(westboundEntry.y).toBeLessThan(300);

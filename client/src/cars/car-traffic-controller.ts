@@ -8,7 +8,7 @@ import type {
   LaneType,
 } from "@traffic/shared";
 import { CAR_ENTERING_MS, CAR_EXITING_MS } from "../constants.js";
-import { waitReasonForQueuedCar } from "./car-waiting.js";
+import { isHeadCarFollowBlocked } from "./car-waiting.js";
 import { crossingPoint, enteringPoint, exitPoint, queuePoint } from "./car-paths.js";
 import { CarVisual } from "./car-visual.js";
 
@@ -37,6 +37,11 @@ export class CarTrafficController {
   private readonly cars = new Map<number, TrackedCar>();
   private readonly backendCarIds = new Set<number>();
   private readonly pendingByLane = new Map<string, PendingCar[]>();
+
+  /** Ids of every car currently tracked (entering, queued, crossing, or exiting). */
+  trackedCarIds(): number[] {
+    return [...this.cars.keys()];
+  }
 
   onEnqueued(event: CarEnqueuedEvent): void {
     const key = laneKey(event.direction, event.laneIndex);
@@ -211,7 +216,7 @@ export class CarTrafficController {
         const queueIndex = queueIndexById.get(tracked.id) ?? tracked.enteringTargetQueueIndex;
         tracked.enteringElapsedMs = CAR_ENTERING_MS;
         const point = queuePoint(tracked.direction, tracked.laneIndex, queueIndex, queueLengths);
-        const waiting = this.isWaiting(tracked, snapshot, queueIndex, laneContext);
+        const waiting = this.isWaiting(tracked, snapshot, laneContext);
         tracked.visual.setTransform(point.x, point.y, point.rotation, tracked.length, waiting);
         continue;
       }
@@ -246,7 +251,6 @@ export class CarTrafficController {
   private isWaiting(
     tracked: TrackedCar,
     snapshot: IntersectionSnapshot,
-    queueIndex: number,
     laneContext:
       | {
           approach: (typeof snapshot.approaches)[number];
@@ -258,8 +262,10 @@ export class CarTrafficController {
       return false;
     }
 
-    const reason = waitReasonForQueuedCar(laneContext.approach, laneContext.lane, queueIndex);
-    return reason === "capacity" && tracked.id === laneContext.lane.queue[0]?.id;
+    return (
+      tracked.id === laneContext.lane.queue[0]?.id &&
+      isHeadCarFollowBlocked(laneContext.approach, laneContext.lane)
+    );
   }
 
   private removePending(direction: DirectionType, laneIndex: number, carId: number): void {

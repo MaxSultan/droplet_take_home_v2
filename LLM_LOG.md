@@ -6459,3 +6459,38 @@ console.log(`Server listening on http://localhost:${PORT}`);
 ## 2026-06-11 — Remove console logs
 
 Removed the last console.log — the server startup message in server/src/index.ts. The client-side logs in main.ts were already removed during the debug cleanup, so there are no remaining console.\* calls in source.
+
+## 2026-06-12 — Implement audit findings (tech debt + overengineering/one-offs)
+
+Worked through the audit in `prompts/16-audit findings.md`, fixing one item at a time with tests + browser verification after each behavioral change.
+
+Tech debt:
+
+- TD-1: Split `IntersectionController.tick()` (advance only) from `snapshot()` (read), and reordered the server loop so the emitted snapshot reflects the current tick's crossings.
+- TD-2: Dropped the ignored `modelLength` parameter from `clearanceMsForLane`/`crossingMsForLane`; removed the vestigial `crossingMsForLength`.
+- TD-3: Encapsulated `Lane` transitions (`headOfQueue`/`beginCrossing`/`advanceCrossings`); `CarFlowController` no longer splices lane internals.
+- TD-4: Removed server-only `clearanceMs` from `CarSnapshot` (the wire shape); kept it on the `Car` domain object.
+- TD-5: Added headless reconciliation tests for `CarTrafficController` (Pixi mocked) covering enqueue → queue → crossing → exit, dedupe, unknown-crossing no-op, and never-confirmed cleanup. Added a small `trackedCarIds()` test seam.
+- TD-6: Moved the duplicated lane-type sequence and `TURN_OUTGOING` table into `shared/src/lane-config.ts`; client and `Approach` consume the shared tables.
+
+Overengineering / one-offs:
+
+- OE-1: Removed the never-emitted `flashing_orange` plumbing (`LeftTurnLight` is now an alias of `MainLight`), and deleted the entirely-unused `TurnArrowLight`.
+- OE-2: Collapsed the 4-valued `WaitReason` to a single `isHeadCarBlockedByCapacity` predicate (only the capacity case was consumed).
+- OE-3/OO-2: Trimmed the `shared` public API to cross-boundary symbols only; removed dead exports (`MS_PER_MODEL_UNIT`, deprecated `outgoingLaneIndex`, etc.).
+- OE-4: Kept `Light<T>` (spec-aligned OOD, type-safe) — evaluated, no change.
+- OO-1: Fixed the latent outbound-lane inconsistency (southbound departures now correctly modeled on the west half) and removed the `westHalfSouthboundTurnLaneCenter` E/W→South special case; East-left and West-right now derive their merge lanes systematically.
+- OO-3: Replaced the hard `0.88` rotation snap with a smooth angle blend toward outbound travel, and replaced the past-1 path extrapolation with an explicit, correctly-oriented straight-exit segment; extracted magic numbers to named constants.
+- OO-5: Unified the shared import convention on `@traffic/shared` (server now uses the alias via `tsx --tsconfig server/tsconfig.json`).
+
+Architecture: produced a migration plan for the event-authoritative + lightweight-snapshot approach (deferred implementation pending review).
+
+Result: 71/71 tests pass; lint, format, and typecheck clean; all phases/turns verified in the browser with no console errors.
+
+## 2026-06-12 — Fix: cars should follow each other through the intersection (prompts/17-final-bugs.md)
+
+Bug: queued cars waited (orange) for the whole intersection to clear before entering, because `canFitAnotherCar` gated entry on total crossing occupancy fitting inside the intersection box.
+
+Fix: replaced the occupancy model with a following-distance gate. `lane-capacity.ts` now exposes `leadCarHasClearedFollowGap(lead)` — a queued car may enter once the car immediately ahead in its lane has advanced past its own length + the follow spacing (it still needs `phaseRemaining >= clearanceMs` and a permitting light). Cars now stream through on green instead of waiting for the intersection to empty. Removed the now-unused occupancy helpers (`occupiedCrossingLength*`, `canFitAnotherCar*`, `maxCarsInIntersection`). Updated the client waiting/orange logic (`isHeadCarFollowBlocked`) to match the same gate so the tint only shows while the lead is clearing its gap. Rewrote the affected flow/capacity tests to assert streaming + following-distance behavior.
+
+Verified in the browser: cars stream through on green with proper spacing, orange-waiting is brief, no overlap, no console errors. 71/71 tests pass; lint/format/typecheck clean.

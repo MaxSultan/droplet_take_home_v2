@@ -54,8 +54,8 @@ export class CarSpawner {
     const inchRange = MAX_CAR_LENGTH_INCHES - MIN_CAR_LENGTH_INCHES;
     const inches = MIN_CAR_LENGTH_INCHES + this.random() * inchRange;
     const length = scaleRealLengthToModel(inches);
-    const clearanceMs = clearanceMsForLane(length, lane.type);
-    const crossingMs = crossingMsForLane(length, lane.type);
+    const clearanceMs = clearanceMsForLane(lane.type);
+    const crossingMs = crossingMsForLane(lane.type);
     const car = new Car(this.nextCarId++, length, clearanceMs, crossingMs);
     lane.enqueue(car);
 

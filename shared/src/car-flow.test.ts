@@ -3,24 +3,17 @@ import { Car } from "./car.js";
 import { CarFlowController } from "./car-flow-controller.js";
 import { Intersection } from "./intersection.js";
 import { IntersectionController } from "./intersection-controller.js";
-import { canFitAnotherCar, occupiedCrossingLength } from "./lane-capacity.js";
 import { DEFAULT_PHASES } from "./phase.js";
 import {
   clearanceMsForLane,
   crossingMsForLane,
-  INTERSECTION_LENGTH_MODEL_UNITS,
   MAX_CAR_LENGTH_INCHES,
   scaleRealLengthToModel,
 } from "./simulation-config.js";
 import type { DirectionType, LaneType } from "./types.js";
 
 function testCar(id: number, length = 1, laneType: LaneType = "straight") {
-  return new Car(
-    id,
-    length,
-    clearanceMsForLane(length, laneType),
-    crossingMsForLane(length, laneType),
-  );
+  return new Car(id, length, clearanceMsForLane(laneType), crossingMsForLane(laneType));
 }
 
 function northStraightLane(intersection: Intersection) {
@@ -80,7 +73,7 @@ describe("car flow", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
     const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
-    const clearanceMs = clearanceMsForLane(maxLength, "straight");
+    const clearanceMs = clearanceMsForLane("straight");
     const car = testCar(1, maxLength);
     lane.enqueue(car);
 
@@ -118,7 +111,7 @@ describe("car flow", () => {
     expect(lane.crossings).toEqual([car]);
   });
 
-  it("allows multiple cars to cross when the intersection has capacity", () => {
+  it("starts only one car per lane until the lead clears the follow gap", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
     const first = testCar(1);
@@ -126,32 +119,53 @@ describe("car flow", () => {
     lane.enqueue(first);
     lane.enqueue(second);
 
-    expect(canFitAnotherCar([first], second)).toBe(true);
-
     intersection.approaches[0].mainLight.updateState("green");
     flow.tick(100, intersection, 10_000);
 
-    expect(lane.crossings.map((car) => car.id)).toEqual([1, 2]);
-    expect(lane.queue).toHaveLength(0);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
+    expect(lane.queue.map((car) => car.id)).toEqual([2]);
   });
 
-  it("keeps the next car waiting when the intersection is at capacity", () => {
+  it("lets a follower enter once the lead clears the gap, without waiting for it to exit", () => {
     const intersection = new Intersection();
     const lane = northStraightLane(intersection);
-    const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
-    const first = testCar(1, maxLength);
-    const second = testCar(2, maxLength);
+    const first = testCar(1);
+    const second = testCar(2);
     lane.enqueue(first);
     lane.enqueue(second);
 
     intersection.approaches[0].mainLight.updateState("green");
-    flow.tick(100, intersection, first.clearanceMs);
-    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
-    expect(lane.queue).toEqual([second]);
 
-    flow.tick(first.crossingMs, intersection, second.clearanceMs);
-    expect(lane.crossings.map((car) => car.id)).toEqual([2]);
-    expect(lane.queue).toHaveLength(0);
+    flow.tick(100, intersection, 10_000);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
+
+    // The lead has only just entered, so the follower still waits.
+    flow.tick(100, intersection, 10_000);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
+
+    // After the lead advances past its follow gap, the follower joins it while
+    // the lead is still mid-crossing (the intersection is not cleared first).
+    flow.tick(1_000, intersection, 10_000);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1, 2]);
+    expect(first.isCrossingComplete()).toBe(false);
+  });
+
+  it("waits longer behind a max-length lead car than a short one", () => {
+    const intersection = new Intersection();
+    const lane = northStraightLane(intersection);
+    const maxLength = scaleRealLengthToModel(MAX_CAR_LENGTH_INCHES);
+    const first = testCar(1, maxLength);
+    const second = testCar(2);
+    lane.enqueue(first);
+    lane.enqueue(second);
+
+    intersection.approaches[0].mainLight.updateState("green");
+    flow.tick(100, intersection, 10_000);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
+
+    // Halfway through the long lead car, the follow gap still is not clear.
+    flow.tick(first.crossingMs * 0.5, intersection, 10_000);
+    expect(lane.crossings.map((car) => car.id)).toEqual([1]);
   });
 
   it("uses the left turn light for left lanes instead of the main light", () => {
@@ -227,7 +241,7 @@ describe("car flow", () => {
       expect(lane.queue).toHaveLength(1);
     });
 
-    it("never exceeds intersection capacity in a lane", () => {
+    it("streams a full queue through on green without deadlocking", () => {
       const intersection = new Intersection();
       const lane = northStraightLane(intersection);
       for (let id = 1; id <= 5; id++) {
@@ -236,17 +250,16 @@ describe("car flow", () => {
 
       intersection.approaches[0].mainLight.updateState("green");
 
-      for (let i = 0; i < 30; i++) {
-        flow.tick(100, intersection, 10_000);
-        expect(occupiedCrossingLength(lane.crossings)).toBeLessThanOrEqual(
-          INTERSECTION_LENGTH_MODEL_UNITS,
-        );
-
-        const next = lane.queue[0];
-        if (next !== undefined) {
-          expect(canFitAnotherCar(lane.crossings, next)).toBe(false);
+      const startedCrossing = new Set<number>();
+      for (let i = 0; i < 60; i++) {
+        for (const event of flow.tick(100, intersection, 10_000)) {
+          startedCrossing.add(event.carId);
         }
       }
+
+      expect(startedCrossing.size).toBe(5);
+      expect(lane.queue).toHaveLength(0);
+      expect(lane.crossings).toHaveLength(0);
     });
 
     it("accepts enqueue during ALL_RED without starting a crossing", () => {

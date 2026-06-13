@@ -1,10 +1,9 @@
-import type { LeftTurnLight, MainLight } from "@traffic/shared";
+import type { MainLight } from "@traffic/shared";
 
-export const LIGHT_COLORS: Record<MainLight | LeftTurnLight, number> = {
+export const LIGHT_COLORS: Record<MainLight, number> = {
   red: 0xe74c3c,
   yellow: 0xf1c40f,
   green: 0x2ecc71,
-  flashing_orange: 0xe67e22,
 };
 
 export const DIM_LIGHT_COLORS: Record<MainLight, number> = {
