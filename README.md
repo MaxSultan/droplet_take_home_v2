@@ -35,3 +35,39 @@ Please email [gabby@droplet.io](mailto:gabby@droplet.io) and [jamison@droplet.io
 Please email us if anything in the instructions is confusing. We've tried to leave space for creativity and problem-solving, but we also don't want you becoming frustrated or stuck.
 
 Good luck!
+
+# Notes
+
+I decided to tackle the first 3 features of INTERSECTION.md
+
+- Create a traffic signal whose lights change on a timer.
+- Model cars arriving at the intersection and traveling through while the light is green.
+- Make the left-hand turn lights on opposite sides of the intersection turn green at the same time, letting cars safely turn left. Make sure the "straight" lights are red. You don't want any accidents!
+
+I wasnt quite sure how much of this exercise should be the LLM vs me doing it on my own, hopefully i did the right thing -- esentially pair programming with the LLM.
+
+# Architecture
+
+Backend: Node.js w/ Typescript
+Client: vanilla TS, canvas, Pixie.js
+Communication Protocol: Websockets -
+
+You can view, the main ideas for prompts in `./prompts` there are some minor follow ups i did directly with the LLM but those are caputred in the `LLM_LOG.md`
+
+# Installation
+
+1. clone down the project
+2. install necessary packages - `npm i`
+3. run dev server `npm run dev`
+4. open client in browser `http://localhost:5173/`
+
+# Design Thoughts
+
+I thought this problem would be a little more complex than the webhook so i went with the intersection
+
+1. Why websockets? needed real time communication, could have used SSE, but websockets allowed me to do thing in development like a debug mode where i was able to pause the car-spawner and dig into the data
+2. The backend is the source of truth and the frontend should only read and represent backend state
+3. Impossible states should be made impossible - i make a explicit list of the traffic light phases and the lanes that map to each light. this simplified the config of trafic lights and eliminated invariants.
+4. SOLID principles
+5. Classes should have one reason to change
+6. on the backend were using both a snapshot of the traffic intersection and a event based model of cars being enqueued and crossing. In the current code, I would say this is bad planning, but going forward if you wanted to have more confidence that the displayed UI matches the state, you could use the lane queues in the snapshot to verify that the events were agregated correctly, so i left it like this
